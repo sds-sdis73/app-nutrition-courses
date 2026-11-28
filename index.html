@@ -1656,6 +1656,17 @@ button.af-carte:active { transform: translateY(1px); }
 .en-jour { width: auto; max-width: 52%; min-height: 36px; padding: 4px 8px; font-size: 14px; }
 .en-erreur { color: var(--danger, #c0392b); margin: 0; }
 .en-reglages .row { gap: 8px; align-items: flex-end; }
+.en-barres.cliquable g { cursor: pointer; }
+.en-barres .en-zone { fill: transparent; }
+.en-barres g:hover rect:not(.en-zone) { opacity: .85; }
+.en-liste { display: grid; }
+.en-ligne { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); background: none; color: var(--ink); font: inherit; text-align: left; }
+.en-ligne:last-child { border-bottom: 0; }
+.en-ligne .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.en-ligne .en-prix { min-width: 62px; text-align: right; color: var(--muted); }
+.en-ligne svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.en-ligne.fixe { cursor: default; }
+.en-nav { margin-top: 12px; }
 /* ==== module messages-photos ==== */
 /* Module « Messages et photos » : discussion, album, gazette. Uniquement les jetons du thème (univers). */
 
@@ -4139,7 +4150,7 @@ Forme.install = function install() {
 // ---------------------------------------------------------------------------
 const APP_NAME = 'Tribu';
 // À incrémenter à chaque publication, avec la même valeur dans version.json.
-const APP_VERSION = '2026-11-28.1';
+const APP_VERSION = '2026-11-28.2';
 const SUPABASE_URL = 'https://svugddkrptqpjmywhorb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2dWdkZGtycHRxcGpteXdob3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5MjU5NDgsImV4cCI6MjEwODUwMTk0OH0.63RETgf7rbVMquGV-7ooY3qn-Qf31uVCA3ZBfqBvFcI';
 const OFF = 'https://world.openfoodfacts.org/api/v2';
@@ -13380,11 +13391,12 @@ function courbeDuJour(points, iso) {
 // Énergie d'une courbe (Wh) : chaque demi-heure vaut W × 0,5 h.
 const whCourbe = (c) => c.reduce((t, w) => t + (w || 0) * 0.5, 0);
 
-function barres(valeurs, { haut = 120, etiquettes = [], titre = '', choisi = -1 } = {}) {
+// Barres en SVG. jours (facultatif) : une date par barre ; toucher la colonne ouvre le détail de la journée.
+function barres(valeurs, { haut = 120, etiquettes = [], titre = '', choisi = -1, jours: dates = null } = {}) {
   const max = Math.max(1, ...valeurs.filter((v) => v != null));
   const l = 100 / valeurs.length;
-  return `<svg class="en-barres" viewBox="0 0 100 ${haut}" preserveAspectRatio="none" role="img" aria-label="${esc(titre)}">
-    ${valeurs.map((v, i) => (v == null ? '' : `<rect x="${(i * l + l * 0.12).toFixed(2)}" y="${(haut - (v / max) * (haut - 4)).toFixed(2)}" width="${(l * 0.76).toFixed(2)}" height="${((v / max) * (haut - 4)).toFixed(2)}" rx="0.6" class="${i === choisi ? 'choisi' : ''}"><title>${esc(etiquettes[i] || '')}</title></rect>`)).join('')}</svg>`;
+  return `<svg class="en-barres${dates ? ' cliquable' : ''}" viewBox="0 0 100 ${haut}" preserveAspectRatio="none" role="img" aria-label="${esc(titre)}">
+    ${valeurs.map((v, i) => (v == null ? '' : `<g${dates ? ` data-act="energie-jour" data-jour="${dates[i]}"` : ''}><title>${esc(etiquettes[i] || '')}</title>${dates ? `<rect class="en-zone" x="${(i * l).toFixed(2)}" y="0" width="${l.toFixed(2)}" height="${haut}"/>` : ''}<rect x="${(i * l + l * 0.12).toFixed(2)}" y="${(haut - (v / max) * (haut - 4)).toFixed(2)}" width="${(l * 0.76).toFixed(2)}" height="${((v / max) * (haut - 4)).toFixed(2)}" rx="0.6" class="${i === choisi ? 'choisi' : ''}"/></g>`)).join('')}</svg>`;
 }
 
 async function charger(force, { horsLigne } = {}) {
@@ -13474,8 +13486,16 @@ function rendu() {
     </section>` : '<section class="card en-carte"><p class="small muted">Courbe par demi-heure indisponible : sur conso.boris.sh, vérifie que l\'accord inclut la « courbe de charge ».</p></section>'}
     <section class="card en-carte">
       <h3 class="en-titre">30 derniers jours</h3>
-      ${barres(v30, { haut: 90, titre: 'Consommation des 30 derniers jours', etiquettes: v30.map((v, i) => (v == null ? '' : `${jourCourt(j30[i])} : ${kwh(v)}`)), choisi: 29 })}
+      ${barres(v30, { haut: 90, titre: 'Consommation des 30 derniers jours (touche une barre pour le détail)', etiquettes: v30.map((v, i) => (v == null ? '' : `${jourCourt(j30[i])} : ${kwh(v)}`)), choisi: 29, jours: j30 })}
       <div class="en-axe small muted"><span>${esc(jourCourt(j30[0]))}</span><span>${esc(jourCourt(j30[29]))}</span></div>
+    </section>
+    <section class="card en-carte">
+      <h3 class="en-titre">Jour par jour</h3>
+      ${prix ? '' : '<p class="muted small">Saisis le prix du kWh plus bas pour voir le coût de chaque journée.</p>'}
+      <div class="en-liste">${j30.slice().reverse().filter((j) => parJour.has(j)).map((j) => {
+        const wh = parJour.get(j);
+        return `<button type="button" class="en-ligne" data-act="energie-jour" data-jour="${j}"><span class="grow">${esc(jourCourt(j))}</span><b>${kwh(wh)}</b><span class="en-prix">${prix ? euros(wh, prix) : '—'}</span>${ICON.next}</button>`;
+      }).join('')}</div>
     </section>
     <section class="card en-carte en-reglages">
       <form class="row" data-form="energie-prix"><label class="field grow"><span>Prix du kWh (€, abonnement non compris)</span>
@@ -13484,6 +13504,65 @@ function rendu() {
       <p class="muted small">${maj} · compteur n° ${esc(cx.prm.replace(/(\d{4})(?=\d)/g, '$1 '))}</p>${err}
       <div class="row"><button class="btn small" data-act="energie-synchro">Actualiser</button><span class="grow"></span><button class="btn small" data-act="energie-delier">Délier le compteur</button></div>
     </section>`;
+}
+
+// Courbe d'un jour : déjà chargée (14 derniers jours) ou lue à la demande (60 jours gardés sur le serveur).
+const courbesLues = new Map();
+async function courbePour(iso) {
+  const c = courbeDuJour(courbe, iso);
+  if (c.some((v) => v != null)) return c;
+  if (courbesLues.has(iso)) return courbesLues.get(iso);
+  if (!navigator.onLine) return c;
+  const { data } = await db.from('energie_courbe').select('instant, w').eq('foyer_id', foyer())
+    .gt('instant', `${iso} 00:00:00`).lte('instant', `${isoPlus(iso, 1)} 00:00:00`).order('instant');
+  const r = courbeDuJour((data || []).map((p) => ({ instant: String(p.instant).replace('T', ' ').slice(0, 19), w: p.w })), iso);
+  courbesLues.set(iso, r);
+  return r;
+}
+// Détail d'une journée : consommation, coût, comparaisons, courbe par demi-heure ; jour précédent et suivant.
+function detailJour(iso) {
+  const parJour = new Map(jours.map((x) => [x.jour, x.wh]));
+  if (!parJour.has(iso)) return;
+  const el = openSheet(`${sheetHead(jourCourt(iso))}<div data-en-detail><div class="spinner"></div></div>`);
+  const dessiner = async (j) => {
+    const prix = cx?.prix_kwh ? Number(cx.prix_kwh) : null;
+    const wh = parJour.get(j);
+    const s = statsEnergie(jours.filter((x) => x.jour <= j), isoPlus(j, 1));
+    const semaineAvant = parJour.get(isoPlus(j, -7));
+    const c = await courbePour(j);
+    const heures = Array.from({ length: 48 }, (_, i) => `${Math.floor(i / 2)} h ${i % 2 ? '30' : '00'}`);
+    const aCourbe = c.some((v) => v != null);
+    const pic = aCourbe ? c.reduce((m, v, i) => (v != null && v > (c[m] ?? -1) ? i : m), 0) : 0;
+    const nuit = c.slice(2, 10).filter((v) => v != null);
+    // Répartition par moment de la journée (si la courbe est là).
+    const tranche = (a, b) => c.slice(a, b).reduce((t, w) => t + (w || 0) * 0.5, 0);
+    const moments = aCourbe ? [['Nuit (0 h – 6 h)', tranche(0, 12)], ['Matin (6 h – 12 h)', tranche(12, 24)], ['Après-midi (12 h – 18 h)', tranche(24, 36)], ['Soir (18 h – 24 h)', tranche(36, 48)]] : [];
+    const prec = [...parJour.keys()].filter((x) => x < j).sort().pop();
+    const suiv = [...parJour.keys()].filter((x) => x > j).sort()[0];
+    $('h2', el).textContent = jourCourt(j);
+    $('[data-en-detail]', el).innerHTML = `
+      <div class="en-gros">${kwh(wh)}${prix ? ` <small>${euros(wh, prix)}</small>` : ''}</div>
+      <div class="en-cles small">
+        ${s?.ecart != null ? `<span class="en-ecart ${s.ecart > 5 ? 'haut' : s.ecart < -5 ? 'bas' : ''}">${s.ecart > 0 ? '+' : ''}${s.ecart} % par rapport à la moyenne des 7 jours d'avant (${kwh(s.moy7)})</span>` : ''}
+        ${semaineAvant != null ? `<span>Même jour la semaine d'avant : <b>${kwh(semaineAvant)}</b>${prix ? ` · ${euros(semaineAvant, prix)}` : ''}</span>` : ''}
+      </div>
+      ${aCourbe ? `${barres(c, { titre: `Puissance par demi-heure, ${jourCourt(j)}`, etiquettes: c.map((w, i) => (w == null ? '' : `${heures[i]} : ${fmtNum(w)} W`)), choisi: pic })}
+        <div class="en-axe small muted"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div>
+        <p class="small">Pic <b>${fmtNum(c[pic] || 0)} W</b> vers ${heures[pic]}${nuit.length ? ` · talon la nuit ≈ <b>${fmtNum(Math.min(...nuit))} W</b>` : ''}</p>
+        <div class="en-liste">${moments.map(([nom, w]) => `<div class="en-ligne fixe"><span class="grow">${nom}</span><b>${kwh(w)}</b><span class="en-prix">${prix ? euros(w, prix) : ''}</span></div>`).join('')}</div>`
+      : '<p class="muted small">Pas de détail par demi-heure pour cette journée (il n\'est gardé que 60 jours, et seulement si la courbe de charge est activée chez Enedis).</p>'}
+      <div class="grid2 en-nav"><button class="btn" data-x="prec" ${prec ? '' : 'disabled'}>${ICON.back} Jour d'avant</button><button class="btn" data-x="suiv" ${suiv ? '' : 'disabled'}>Jour d'après ${ICON.next}</button></div>`;
+    el.dataset.jour = j;
+    el.dataset.prec = prec || '';
+    el.dataset.suiv = suiv || '';
+  };
+  dessiner(iso);
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-x]');
+    if (!b) return;
+    const cible = b.dataset.x === 'prec' ? el.dataset.prec : el.dataset.suiv;
+    if (cible) dessiner(cible);
+  });
 }
 
 Modules.register({
@@ -13508,6 +13587,7 @@ Modules.register({
   },
   actions: {
     'energie-synchro': () => { toast('Actualisation…'); synchroniser(true); },
+    'energie-jour': (b) => detailJour(b.dataset.jour),
     'energie-delier': async () => {
       if (!(await confirmSheet('Délier le compteur ? Le jeton et l\'historique de consommation seront effacés.', 'Délier'))) return;
       try { await Foyer.invoke('energie', { action: 'delier' }); cx = null; jours = []; courbe = []; cache.set('donnees', { cx, jours, courbe }); render(); toast('Compteur délié'); } catch (e) { fail(e); }

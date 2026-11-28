@@ -1,9 +1,9 @@
 // Module « Énergie » : liaison du compteur Linky par jeton conso.boris.sh, consommation de la veille, courbe par demi-heure,
 // 30 derniers jours, prix du kWh, tuile de l'Accueil, délier. La fonction serveur « energie » est simulée, et les tables
-// aussi tant que la migration 2026-11-28_energie.sql n'est pas appliquée. Données inventées.
+// aussi (les vraies tables ne sont jamais touchées). Données inventées.
 const assert = require('node:assert/strict');
 const H = require('../helpers');
-const { installPgMock, realTableExists } = require('./pg-mock');
+const { installPgMock } = require('./pg-mock');
 
 const TABLES = ['energie_connexions', 'energie_jours', 'energie_courbe'];
 let mock = null;
@@ -29,7 +29,7 @@ function remplir(auj) {
 module.exports = {
   name: 'Énergie (compteur Linky)',
   async before({ page }) {
-    if (await realTableExists(page, 'energie_connexions')) { console.log('    (tables réelles : scénario ignoré pour ne pas toucher aux vraies données)'); mock = null; return; }
+    // Toujours simulées, même une fois la migration appliquée : le scénario ne touche jamais aux vraies données du foyer.
     mock = await installPgMock(page, { tables: TABLES, keys: { energie_connexions: ['foyer_id'], energie_jours: ['foyer_id', 'jour'], energie_courbe: ['foyer_id', 'instant'] } });
     foyerId = await page.evaluate(() => foyer());
     const auj = await page.evaluate(() => isoDate(new Date()));
@@ -46,7 +46,7 @@ module.exports = {
       if (corps.action === 'delier') { for (const t of TABLES) mock[t].splice(0, Infinity); return rep(200, { ok: true }); }
       return rep(400, { error: 'Action inconnue' });
     });
-    console.log('    (tables et fonction serveur simulées : migration pas encore appliquée)');
+    console.log('    (tables et fonction serveur simulées)');
   },
   tests: [
     { name: 'non relié : explications et refus d\'un jeton illisible', fn: async ({ page }) => {
@@ -85,6 +85,35 @@ module.exports = {
       await page.click('form[data-form="energie-prix"] button');
       await page.waitForTimeout(800);
       assert.match(await page.$eval('.en-hier', (e) => e.textContent), /3,75 €/);
+    } },
+    { name: 'jour par jour : prix de chaque journée ; toucher une journée ouvre son détail (courbe, moments, jours voisins)', fn: async ({ page }) => {
+      if (!mock) return;
+      const lignes = await page.$$eval('.en-liste .en-ligne', (l) => l.map((b) => b.textContent.replace(/\s+/g, ' ').trim()));
+      assert.equal(lignes.length, 30);
+      assert.match(lignes[0], /15 kWh\s*3,75 €/);
+      assert.match(lignes[1], /12 kWh\s*3,00 €/);
+      await page.click('.en-liste .en-ligne');
+      await page.waitForSelector('.sheet-wrap.open [data-en-detail] .en-gros', { timeout: 5000 });
+      let t = await page.$eval('.sheet-wrap.open', (e) => e.textContent);
+      assert.match(t, /15 kWh/);
+      assert.match(t, /3,75 €/);
+      assert.match(t, /\+25 % par rapport à la moyenne des 7 jours d'avant \(12 kWh\)/);
+      assert.match(t, /Même jour la semaine d'avant : 12 kWh/);
+      assert.match(t, /Soir \(18 h – 24 h\)/);
+      assert.equal(await page.$$eval('.sheet-wrap.open .en-barres rect', (l) => l.length), 48);
+      await page.click('.sheet-wrap.open [data-x="prec"]');
+      await page.waitForTimeout(500);
+      t = await page.$eval('.sheet-wrap.open', (e) => e.textContent);
+      assert.match(t, /12 kWh/);
+      assert.match(t, /Pas de détail par demi-heure/);
+      await H.closeSheets(page);
+      // Toucher une barre du graphique des 30 jours.
+      // Toucher la dernière colonne du graphique (l'outil de test clique mal dans un SVG étiré : événement envoyé directement).
+      await page.locator('.en-barres.cliquable g:last-of-type .en-zone').dispatchEvent('click');
+      await page.waitForSelector('.sheet-wrap.open [data-en-detail] .en-gros', { timeout: 5000 });
+      assert.match(await page.$eval('.sheet-wrap.open', (e) => e.textContent), /15 kWh/);
+      assert.ok(await H.noHorizontalScroll(page));
+      await H.closeSheets(page);
     } },
     { name: 'délier : jeton et historique effacés, retour à l\'écran de liaison', fn: async ({ page }) => {
       if (!mock) return;

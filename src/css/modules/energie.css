@@ -16,3 +16,14 @@
 .en-jour { width: auto; max-width: 52%; min-height: 36px; padding: 4px 8px; font-size: 14px; }
 .en-erreur { color: var(--danger, #c0392b); margin: 0; }
 .en-reglages .row { gap: 8px; align-items: flex-end; }
+.en-barres.cliquable g { cursor: pointer; }
+.en-barres .en-zone { fill: transparent; }
+.en-barres g:hover rect:not(.en-zone) { opacity: .85; }
+.en-liste { display: grid; }
+.en-ligne { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); background: none; color: var(--ink); font: inherit; text-align: left; }
+.en-ligne:last-child { border-bottom: 0; }
+.en-ligne .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.en-ligne .en-prix { min-width: 62px; text-align: right; color: var(--muted); }
+.en-ligne svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.en-ligne.fixe { cursor: default; }
+.en-nav { margin-top: 12px; }
