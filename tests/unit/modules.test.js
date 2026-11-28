@@ -20,7 +20,7 @@ describe('registre des modules', () => {
     assert.deepEqual(seg('famille'), ['agenda', 'taches', 'messages', 'photos']);
     assert.deepEqual(seg('cuisine'), ['planning', 'courses', 'recettes', 'scan']);
     assert.deepEqual(seg('forme'), ['forme']);
-    assert.deepEqual(seg('plus'), ['carnet', 'reglages', 'univers', 'notifications', 'agenda-synchro', 'monsieur-cuisine', 'securite', 'sauvegarde', 'widget']);
+    assert.deepEqual(seg('plus'), ['carnet', 'energie', 'reglages', 'univers', 'notifications', 'agenda-synchro', 'monsieur-cuisine', 'securite', 'sauvegarde', 'widget']);
     app.Modules.masquer('batch', false);
     try { assert.deepEqual(seg('cuisine'), ['planning', 'courses', 'recettes', 'batch', 'scan']); } finally { app.Modules.masquer('batch', true); }
   });
