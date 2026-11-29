@@ -118,3 +118,8 @@
   .cmc-liaison .btn span { display: none; }
   .cmc-ajout { grid-template-columns: 1fr 60px 44px; }
 }
+
+/* Envoi des repas de la semaine vers la liste de courses */
+.cmc-envoi { display: flex; align-items: center; gap: 10px; padding: 12px 14px; margin: 0 0 12px; min-width: 0; }
+.cmc-envoi .grow { min-width: 0; }
+.cmc-envoi .btn { flex: none; }

@@ -331,5 +331,33 @@ module.exports = {
       assert.equal(mock.courses_vidages[0].vide_le, apres, 'pas de second vidage la même semaine');
       assert.match(await texte(page), /Pommes/);
     } },
+    { name: 'Repas : « Envoyer vers les courses » ajoute les ingrédients de la semaine, sans double ; vider la liste les retire', fn: async ({ page }) => {
+      await H.openTab(page, 'planning');
+      await page.waitForSelector('.cmc-envoi');
+      assert.match(await texte(page, '.cmc-envoi'), /repas cette semaine.*Pas encore dans la liste de courses/);
+      await page.click('[data-act="cmc-envoyer"]');
+      await page.waitForTimeout(1000);
+      assert.match(await H.toastText(page), /repas envoyés? vers les courses/);
+      assert.match(await texte(page, '.cmc-envoi'), /Déjà dans la liste de courses/);
+      const envois = mock.courses_vidages[0].envois;
+      assert.ok(Array.isArray(envois) && envois.length > 0, 'envois enregistrés pour le foyer');
+      await H.openTab(page, 'courses');
+      const avec = await page.$$eval('.cmc-art', (l) => l.length);
+      assert.ok(avec > 2, 'ingrédients des repas dans la liste');
+      assert.match(await texte(page), new RegExp(envois[0].titre.split(' ')[0]));
+      // Renvoyer : les mêmes repas remplacent les précédents, rien en double.
+      await H.openTab(page, 'planning');
+      await page.click('[data-act="cmc-envoyer"]');
+      await page.waitForTimeout(1000);
+      assert.equal(mock.courses_vidages[0].envois.length, envois.length);
+      await H.openTab(page, 'courses');
+      assert.equal(await page.$$eval('.cmc-art', (l) => l.length), avec);
+      // Vider : les repas envoyés sortent de la liste.
+      await page.click('[data-act="cmc-vider"]');
+      await page.click('.sheet-wrap.open [data-x="yes"]');
+      await page.waitForTimeout(1200);
+      assert.equal(await page.$$eval('.cmc-art', (l) => l.length), 0);
+      assert.deepEqual(mock.courses_vidages[0].envois, []);
+    } },
   ],
 };
