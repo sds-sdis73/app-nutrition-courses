@@ -8,7 +8,7 @@ const H = require('../helpers');
 const { installPgMock } = require('./pg-mock');
 
 let mock = null;
-const TABLES = ['mc_connexions', 'mc_planning', 'mc_courses', 'mc_recettes', 'courses_modifs'];
+const TABLES = ['mc_connexions', 'mc_planning', 'mc_courses', 'mc_recettes', 'courses_modifs', 'courses_vidages'];
 const segments = (page) => page.$$eval('.segbar button', (l) => l.map((b) => b.dataset.tab));
 const texte = (page, sel = '#main') => page.$eval(sel, (e) => e.textContent.replace(/\s+/g, ' '));
 const article = (page, nom) => page.$eval(`xpath=//div[contains(@class,"cmc-art")][.//span[contains(@class,"cmc-art-nom")][starts-with(normalize-space(.), "${nom}")]]`, (e) => ({
@@ -59,7 +59,7 @@ module.exports = {
   name: 'Cuisine reliée à Monsieur Cuisine',
   async before({ page }) {
     const f = await page.evaluate(() => foyer());
-    mock = await installPgMock(page, { tables: TABLES, keys: { courses_modifs: ['foyer_id', 'cle'], mc_planning: ['foyer_id', 'mc_id'], mc_courses: ['foyer_id', 'mc_id'], mc_recettes: ['foyer_id', 'mc_id'], mc_connexions: ['foyer_id'] }, seed: donnees(f) });
+    mock = await installPgMock(page, { tables: TABLES, keys: { courses_modifs: ['foyer_id', 'cle'], mc_planning: ['foyer_id', 'mc_id'], mc_courses: ['foyer_id', 'mc_id'], mc_recettes: ['foyer_id', 'mc_id'], mc_connexions: ['foyer_id'], courses_vidages: ['foyer_id'] }, seed: donnees(f) });
     await page.route((url) => url.pathname.endsWith('/functions/v1/monsieur-cuisine'), (route) => {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
       mock.mc_connexions[0].derniere_synchro = new Date().toISOString();
@@ -289,6 +289,47 @@ module.exports = {
       const trop = await page.$$eval('.cmc-art, .cmc-magasin, .cmc-liaison, .cmc-ajout', (l) => l.filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
       assert.equal(trop, 0);
       await page.setViewportSize({ width: 390, height: 844 });
+    } },
+    { name: 'vider la liste : articles Monsieur Cuisine masqués, ajouts supprimés ; un article rajouté dans Monsieur Cuisine réapparaît', fn: async ({ page }) => {
+      const recharger = () => page.evaluate(async () => { await Modules.get('cuisine-mc').charger(true, {}); render(); });
+      await H.openTab(page, 'courses');
+      await page.waitForSelector('.cmc-art');
+      await page.click('[data-act="cmc-vider"]');
+      await page.click('.sheet-wrap.open [data-x="yes"]');
+      await page.waitForTimeout(1200);
+      assert.equal(await page.$$eval('.cmc-art', (l) => l.length), 0, 'liste vide');
+      assert.match(await H.toastText(page), /Liste vidée/);
+      const v = mock.courses_vidages[0];
+      assert.ok(mock.mc_courses.every((c) => v.mc_ids.includes(c.mc_id)), 'tous les articles Monsieur Cuisine du moment masqués');
+      assert.ok(v.mc_ids.some((id) => id.startsWith('p:')), 'les repas planifiés dans l\'appli aussi');
+      // Synchro suivante : un article retiré de Monsieur Cuisine, un nouvel article ajouté.
+      const retire = mock.mc_courses.shift();
+      mock.mc_courses.push({ ...retire, mc_id: 'c:nouveau', nom: 'Pois chiches', recette: null, coche: false });
+      await recharger();
+      let t = await texte(page);
+      assert.match(t, /Pois chiches/);
+      assert.equal(await page.$$eval('.cmc-art', (l) => l.length), 1);
+      assert.ok(!mock.courses_vidages[0].mc_ids.includes(retire.mc_id), 'l\'article retiré sort de la liste masquée');
+      // Le même article rajouté plus tard dans Monsieur Cuisine réapparaît.
+      mock.mc_courses.push(retire);
+      await recharger();
+      t = await texte(page);
+      assert.equal(await page.$$eval('.cmc-art', (l) => l.length), 2);
+    } },
+    { name: 'dimanche 18 h : la liste se vide toute seule, une seule fois', fn: async ({ page }) => {
+      // Horloge des tests : mercredi 21/10/2026 ; dernier dimanche 18 h : le 18/10. Dernier vidage le jeudi d'avant.
+      mock.courses_vidages[0].vide_le = '2026-10-15T10:00:00.000Z';
+      await page.evaluate(async () => { await Modules.get('cuisine-mc').charger(true, {}); render(); });
+      await page.waitForTimeout(1200);
+      assert.equal(await page.$$eval('.cmc-art', (l) => l.length), 0);
+      assert.match(await H.toastText(page), /Nouvelle semaine/);
+      const apres = mock.courses_vidages[0].vide_le;
+      assert.ok(new Date(apres) > new Date('2026-10-18T18:00:00'), 'date du vidage mise à jour');
+      mock.mc_courses.push({ ...mock.mc_courses[0], mc_id: 'c:apres', nom: 'Pommes', recette: null });
+      await page.evaluate(async () => { await Modules.get('cuisine-mc').charger(true, {}); render(); });
+      await page.waitForTimeout(600);
+      assert.equal(mock.courses_vidages[0].vide_le, apres, 'pas de second vidage la même semaine');
+      assert.match(await texte(page), /Pommes/);
     } },
   ],
 };

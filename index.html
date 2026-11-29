@@ -4150,7 +4150,7 @@ Forme.install = function install() {
 // ---------------------------------------------------------------------------
 const APP_NAME = 'Tribu';
 // À incrémenter à chaque publication, avec la même valeur dans version.json.
-const APP_VERSION = '2026-11-28.2';
+const APP_VERSION = '2026-11-29.1';
 const SUPABASE_URL = 'https://svugddkrptqpjmywhorb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2dWdkZGtycHRxcGpteXdob3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5MjU5NDgsImV4cCI6MjEwODUwMTk0OH0.63RETgf7rbVMquGV-7ooY3qn-Qf31uVCA3ZBfqBvFcI';
 const OFF = 'https://world.openfoodfacts.org/api/v2';
@@ -12370,6 +12370,12 @@ let coursesMc = [];          // lignes mc_courses
 let ajouts = [];             // lignes courses_ajouts encore utiles (non cochées, ou de la semaine)
 let modifs = {};             // cle → ligne courses_modifs (surcharges et coches)
 let modifsDispo = true;      // faux tant que la migration 2026-11-16_cuisine-mc.sql n'est pas appliquée
+// Vidage de la liste (bouton « Vider la liste », et automatiquement le dimanche à 18 h) : les articles Monsieur Cuisine
+// présents à ce moment-là sont masqués (mc_ids), puisque la liaison ne peut pas les effacer dans Monsieur Cuisine ;
+// un article qui disparaît ensuite de Monsieur Cuisine sort de la liste masquée, et réapparaît s'il y est rajouté.
+let vidage = { vide_le: null, mc_ids: [] };
+let vidageTable = true;      // faux tant que la migration 2026-11-29_courses-vidage.sql n'est pas appliquée (repli : cet appareil)
+let vidageEnCours = false;
 let canal = null;            // abonnement temps réel
 let canalFoyer = null;
 const nutriCache = new Map();
@@ -12839,13 +12845,14 @@ const lie = () => !!liaison && ['ok', 'erreur'].includes(liaison.statut);
 const actif = () => lie() || planning.length > 0 || coursesMc.length > 0;
 const absente = (e) => /does not exist|schema cache|PGRST205|42P01|relation/i.test(String(e?.message || e?.code || ''));
 function sauverCache() {
-  cache.set('donnees', { liaison, planning, recettes: [...recettes.values()], coursesMc, ajouts, modifs, modifsDispo });
+  cache.set('donnees', { liaison, planning, recettes: [...recettes.values()], coursesMc, ajouts, modifs, modifsDispo, vidage });
 }
 function lireCache() {
   const c = cache.get('donnees', null);
   if (!c) return false;
   liaison = c.liaison; planning = c.planning || []; recettes = new Map((c.recettes || []).map((r) => [Number(r.mc_id), r]));
   coursesMc = c.coursesMc || []; ajouts = c.ajouts || []; modifs = c.modifs || {}; modifsDispo = c.modifsDispo !== false;
+  vidage = c.vidage || vidage;
   nutriCache.clear();
   return true;
 }
@@ -12855,13 +12862,14 @@ async function charger(force, { horsLigne } = {}) {
   const f = foyer();
   if (!f) return;
   const q = (p) => Promise.resolve(p).then((r) => r, (error) => ({ error }));
-  const [c, p, r, k, a, m] = await Promise.all([
+  const [c, p, r, k, a, m, v] = await Promise.all([
     q(db.from(T.mc_connexions).select('*').eq('foyer_id', f).maybeSingle()),
     q(db.from(T.mc_planning).select('mc_id,date,recette_mc_id,titre,portions,duree_min,image,data').eq('foyer_id', f).order('date')),
     q(db.from(T.mc_recettes).select('mc_id,titre,perso,favori,portions,unite_portion,duree_min,preparation_min,image,ingredients,etapes,nutriments,updated_at').eq('foyer_id', f)),
     q(db.from(T.mc_courses).select('*').eq('foyer_id', f)),
     q(db.from(T.extras).select('*').eq('foyer_id', f).or(`checked.eq.false,week.gte.${isoDate(addDays(lundiCourant(), -7))}`).order('created_at')),
     q(db.from(T.courses_modifs).select('*').eq('foyer_id', f)),
+    q(db.from('courses_vidages').select('*').eq('foyer_id', f).maybeSingle()),
   ]);
   if ([c, p, r, k, a, m].some((x) => x.error && isNetworkError(x.error))) { lireCache(); return; }
   liaison = c.error ? null : c.data;
@@ -12871,8 +12879,11 @@ async function charger(force, { horsLigne } = {}) {
   ajouts = a.error ? [] : a.data || [];
   modifsDispo = !(m.error && absente(m.error));
   modifs = Object.fromEntries((m.error ? [] : m.data || []).map((x) => [x.cle, x]));
+  vidageTable = !(v.error && absente(v.error));
+  vidage = vidageTable ? (v.data ? { vide_le: v.data.vide_le, mc_ids: v.data.mc_ids || [] } : { vide_le: null, mc_ids: [] }) : store.get(`cmc:vidage:${f}`, { vide_le: null, mc_ids: [] });
   nutriCache.clear();
   sauverCache();
+  await entretenirVidage().catch((e) => console.warn('vidage des courses', e));
   batchParDefaut();
   ecouter();
   if (!CQ.ready) CQ.load().then(() => { nutriCache.clear(); if (['planning', 'cuisine-mc'].includes(state.tab) && !sheets.length) render(); }).catch(() => {});
@@ -12919,7 +12930,8 @@ function batchParDefaut() {
 // Lignes de la liste et écritures
 // ---------------------------------------------------------------------------
 function lignesCourses() {
-  const lignes = coursesMc.map((c) => ({ nom: c.nom, quantite: c.quantite, unite: c.unite, categorie: c.rayon, recette: c.recette, source: 'mc' }));
+  const masques = new Set(vidage.mc_ids || []);
+  const lignes = coursesMc.filter((c) => !masques.has(c.mc_id)).map((c) => ({ nom: c.nom, quantite: c.quantite, unite: c.unite, categorie: c.rayon, recette: c.recette, source: 'mc' }));
   for (const x of ajouts) {
     if (x.checked && !cocheActive(modifs[cleArticle(x.name)])) continue;
     lignes.push({ nom: x.name, quantite: x.qty || '', unite: '', source: 'ajout', ajoutId: x.id });
@@ -12928,7 +12940,7 @@ function lignesCourses() {
   if (isoDate(state.week) === isoDate(lundiCourant())) {
     for (const meal of state.plan) {
       const rec = meal.reste_id ? null : recipeById(meal.recipe_id);
-      if (!rec) continue;
+      if (!rec || masques.has(`p:${meal.id}`)) continue;
       const f = mealServings(meal) / (rec.servings || 1);
       for (const ing of rec.ingredients || []) {
         const v = lireNombre(ing.qty);
@@ -12938,6 +12950,60 @@ function lignesCourses() {
   }
   return lignes;
 }
+// Dernier dimanche 18 h (heure du téléphone) avant « maintenant ».
+function dernierDimanche18(maintenant = new Date()) {
+  const d = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() - maintenant.getDay(), 18, 0, 0, 0);
+  if (d > maintenant) d.setDate(d.getDate() - 7);
+  return d;
+}
+// Vidage automatique dû ? (fonction pure) Jamais au tout premier passage (videLe absent : on note seulement la date),
+// sinon une fois par dimanche 18 h franchi depuis le dernier vidage.
+function vidageDu(maintenant, videLe) {
+  if (!videLe) return null;
+  const b = dernierDimanche18(maintenant);
+  return new Date(videLe) < b ? b : null;
+}
+// Articles masqués encore présents dans Monsieur Cuisine (fonction pure) : un article retiré de Monsieur Cuisine sort
+// de la liste masquée, pour réapparaître si la recette y est rajoutée plus tard.
+const masquesRestants = (ids, courantes) => { const ici = new Set(courantes); return (ids || []).filter((id) => ici.has(id)); };
+// Ce que la liste affiche en ce moment, repéré pour le vidage : articles Monsieur Cuisine (mc_id) et repas planifiés
+// dans l'appli cette semaine (« p:<id du repas> »). Hors de la semaine en cours, les repas ne sont pas connus : on les garde.
+const semaineCourante = () => isoDate(state.week) === isoDate(lundiCourant());
+const idsAffiches = () => [...coursesMc.map((c) => c.mc_id), ...(semaineCourante() ? state.plan.filter((m) => m.recipe_id && !m.reste_id).map((m) => `p:${m.id}`) : [])];
+
+async function enregistrerVidage(v) {
+  vidage = v;
+  sauverCache();
+  if (!vidageTable) { store.set(`cmc:vidage:${foyer()}`, v); return; }
+  const { error } = await db.from('courses_vidages').upsert({ foyer_id: foyer(), vide_le: v.vide_le, mc_ids: v.mc_ids, par: me() }, { onConflict: 'foyer_id' });
+  if (error) { if (absente(error)) { vidageTable = false; store.set(`cmc:vidage:${foyer()}`, v); } else throw error; }
+}
+// Après chaque chargement : liste masquée tenue à jour, date de départ notée, vidage du dimanche 18 h si besoin.
+async function entretenirVidage() {
+  if (!foyer() || vidageEnCours) return;
+  if (!vidage.vide_le) { await enregistrerVidage({ vide_le: new Date().toISOString(), mc_ids: [] }); return; }
+  if (vidageDu(new Date(), vidage.vide_le)) { await viderListe({ auto: true }); return; }
+  const repasGardes = semaineCourante() ? [] : (vidage.mc_ids || []).filter((id) => id.startsWith('p:'));
+  const restants = [...masquesRestants((vidage.mc_ids || []).filter((id) => !repasGardes.includes(id)), idsAffiches()), ...repasGardes];
+  if (restants.length !== (vidage.mc_ids || []).length) await enregistrerVidage({ ...vidage, mc_ids: restants });
+}
+// Vider : articles Monsieur Cuisine du moment masqués, ajouts à la main supprimés, coches remises à zéro.
+// Les réglages des articles (nom, rayon, précision, masqué) sont gardés.
+async function viderListe({ auto = false } = {}) {
+  if (vidageEnCours) return;
+  vidageEnCours = true;
+  try {
+    await enregistrerVidage({ vide_le: new Date().toISOString(), mc_ids: idsAffiches() });
+    for (const x of ajouts) await Sync.supprimer(T.extras, x.id);
+    const ids = new Set(ajouts.map((x) => x.id));
+    ajouts = [];
+    state.extras = state.extras.filter((x) => !ids.has(x.id));
+    if (modifsDispo) for (const [cle, m] of Object.entries(modifs)) if (m.coche || m.forcer) await ecrireModif(cle, { coche: false, coche_le: null, coche_par: null, forcer: false });
+    sauverCache();
+    if (auto) toast('Nouvelle semaine : la liste de courses a été vidée');
+  } finally { vidageEnCours = false; }
+}
+
 const listeActuelle = () => construireListe(lignesCourses(), { modifs, placard: (k) => inPlacard(k), maintenant: new Date() });
 const trouverArticle = (liste, cle) => [...liste.rayons, ...liste.finis].flatMap((r) => r.articles).concat(liste.placard, liste.masques).find((a) => a.cle === cle);
 
@@ -13111,6 +13177,8 @@ const blocRayon = (r) => `<section class="cmc-rayon"><h3 class="cmc-rayon-titre"
   ${r.articles.map(ligneArticle).join('')}</section>`;
 function renduCourses(renduMiam) {
   if (!actif()) return renduMiam();
+  // Appli restée ouverte au passage du dimanche 18 h : vidage puis nouvel affichage.
+  if (vidage.vide_le && !vidageEnCours && vidageDu(new Date(), vidage.vide_le)) viderListe({ auto: true }).then(() => { if (state.tab === 'courses') render(); }).catch((e) => console.warn('vidage des courses', e));
   const l = listeActuelle();
   const pct = l.total ? Math.round((l.coches / l.total) * 100) : 0;
   const form = `<form class="card cmc-ajout" data-form="cmc-ajout">
@@ -13125,7 +13193,9 @@ function renduCourses(renduMiam) {
       <button class="btn small primary" data-act="cmc-panier-u">${ICON.cart} Panier U</button>
       <button class="btn small" data-act="cmc-copier">${ICON.copy} Copier</button>
       <button class="btn small" data-act="cmc-partager">${ICON.share} Partager</button>
-      ${l.coches ? `<button class="btn small primary" data-act="cmc-terminer">${ICON.check} Terminer</button>` : ''}</div></section>`;
+      ${l.coches ? `<button class="btn small primary" data-act="cmc-terminer">${ICON.check} Terminer</button>` : ''}
+      ${l.total || l.placard.length ? `<button class="btn small" data-act="cmc-vider">${ICON.trash} Vider la liste</button>` : ''}</div>
+    <p class="muted small cmc-note">La liste se vide toute seule chaque dimanche à 18 h, pour la semaine suivante.</p></section>`;
   const finis = l.finis.length ? `<details class="cmc-plie" ${l.rayons.length ? '' : 'open'}><summary>Rayons terminés (${l.finis.length})</summary>${l.finis.map(blocRayon).join('')}</details>` : '';
   const placard = l.placard.length ? `<details class="cmc-plie"><summary>Déjà au placard (${l.placard.length})</summary>
     ${l.placard.map((a) => `<div class="cmc-mini"><span class="grow">${esc(a.nom)}${a.quantite ? ` <span class="muted small">${esc(a.quantite)}</span>` : ''}<span class="muted small"> · ${a.placard.type === 'basique' ? 'basique' : 'en stock'}</span></span>
@@ -13234,6 +13304,11 @@ const actions = {
     if (navigator.share) { try { await navigator.share({ title: 'Liste de courses', text }); } catch { /* partage annulé */ } }
     else { try { await navigator.clipboard.writeText(text); toast('Partage indisponible : liste copiée'); } catch { toast('Partage indisponible'); } }
   },
+  'cmc-vider': async () => {
+    if (!(await confirmSheet('Vider toute la liste de courses ? Les articles de Monsieur Cuisine présents maintenant seront retirés de la liste, tes ajouts supprimés et les coches remises à zéro.', 'Vider'))) return;
+    try { await viderListe(); toast('Liste vidée'); } catch (e) { fail(e); }
+    render();
+  },
   'cmc-terminer': async () => {
     const l = listeActuelle();
     const faits = [...l.rayons, ...l.finis].flatMap((r) => r.articles).filter((a) => a.coche);
@@ -13323,6 +13398,7 @@ Modules.register({
   },
   expose: {
     RAYONS, rayonDe, rayonMc, lireNombre, decouperQuantite, uniteBase, formatQuantite, formatQuantites, uniteLisible, nettoyerNom, cleArticle, estMateriel,
+    vidageDu, dernierDimanche18, masquesRestants,
     analyserLigne, construireListe, produitDe, quantitesProduit, formatProduit, cocheActive, texteListe, ingredientsRecette, etapesLisibles, versIngredientCoeur, nutrimentsMc, repasDeLaSemaine, prochainRepas, ilYa, etatLiaison,
     // Pour les tests de bout en bout : simule un changement reçu en direct d'un autre téléphone.
     recevoir,

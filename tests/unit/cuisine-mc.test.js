@@ -324,3 +324,17 @@ describe('carte de liaison', () => {
     assert.match(m.etatLiaison({ statut: 'ok', derniere_synchro: null }, false).texte, /en attente de la première synchronisation/);
   });
 });
+
+test('vidage de la liste : chaque dimanche à 18 h, jamais au premier passage, une seule fois par semaine', () => {
+  const M = app.modules['cuisine-mc'];
+  const d = (s) => new Date(s);
+  // Dernier dimanche 18 h : le 29/11/2026 est un dimanche.
+  assert.equal(M.dernierDimanche18(d('2026-11-29T17:59:00')).getDate(), 22);
+  assert.equal(M.dernierDimanche18(d('2026-11-29T18:00:00')).getDate(), 29);
+  assert.equal(M.dernierDimanche18(d('2026-12-02T09:00:00')).getDate(), 29);
+  assert.equal(M.vidageDu(d('2026-11-29T19:00:00'), null), null, 'premier passage : rien à vider');
+  assert.ok(M.vidageDu(d('2026-11-29T19:00:00'), '2026-11-27T10:00:00'), 'dimanche 18 h franchi depuis le dernier vidage');
+  assert.equal(M.vidageDu(d('2026-11-29T17:00:00'), '2026-11-27T10:00:00'), null, 'avant 18 h : pas encore');
+  assert.equal(M.vidageDu(d('2026-11-30T08:00:00'), '2026-11-29T18:05:00'), null, 'déjà vidée ce dimanche');
+  assert.deepEqual(M.masquesRestants(['r:1', 'r:2', 'c:9'], ['r:2', 'r:3']), ['r:2']);
+});
