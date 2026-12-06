@@ -294,6 +294,17 @@ module.exports = {
       const recharger = () => page.evaluate(async () => { await Modules.get('cuisine-mc').charger(true, {}); render(); });
       await H.openTab(page, 'courses');
       await page.waitForSelector('.cmc-art');
+      // Modifications de la semaine (quantité, article masqué, rayon corrigé) et un « j'en ai déjà ».
+      const [c1, c2, c3] = await page.$$eval('.cmc-art [data-act="cmc-modifier"]', (l) => l.slice(0, 3).map((b) => b.dataset.cle));
+      await page.evaluate(async ([a, b, c]) => {
+        const M = Modules.get('cuisine-mc');
+        await Sync.upsert(T.courses_modifs, { cle: a, quantite: '9', unite: 'kg' }, { onConflict: 'foyer_id,cle' });
+        await Sync.upsert(T.courses_modifs, { cle: b, masque: true }, { onConflict: 'foyer_id,cle' });
+        await Sync.upsert(T.courses_modifs, { cle: c, rayon: 'Surgelés', precision: 'bio' }, { onConflict: 'foyer_id,cle' });
+        await Data.addPlacard({ name: 'Essai stock', ing_key: 'essai stock', type: 'stock', until: isoDate(addDays(new Date(), 3)) });
+        await M.charger(true, {});
+      }, [c1, c2, c3]);
+      const basiquesAvant = await page.evaluate(() => state.placards.filter((x) => x.type === 'basique').length);
       await page.click('[data-act="cmc-vider"]');
       await page.click('.sheet-wrap.open [data-x="yes"]');
       await page.waitForTimeout(1200);
@@ -302,6 +313,12 @@ module.exports = {
       const v = mock.courses_vidages[0];
       assert.ok(mock.mc_courses.every((c) => v.mc_ids.includes(c.mc_id)), 'tous les articles Monsieur Cuisine du moment masqués');
       assert.ok(v.mc_ids.some((id) => id.startsWith('p:')), 'les repas planifiés dans l\'appli aussi');
+      const m = (cle) => mock.courses_modifs.find((x) => x.cle === cle) || {};
+      assert.deepEqual([m(c1).quantite ?? null, m(c1).unite ?? null], [null, null], 'quantité modifiée effacée');
+      assert.equal(!!m(c2).masque, false, 'article masqué remis');
+      assert.deepEqual([m(c3).rayon, m(c3).precision ?? null], ['Surgelés', null], 'rayon gardé, précision effacée');
+      assert.equal(await page.evaluate(() => state.placards.filter((x) => x.type === 'stock').length), 0, '« j\'en ai déjà » effacés');
+      assert.equal(await page.evaluate(() => state.placards.filter((x) => x.type === 'basique').length), basiquesAvant, 'basiques gardés');
       // Les articles Lidl mis de côté restent visibles dans « Retirés par le vidage », et se remettent d'une touche.
       assert.match(await texte(page, '[data-cmc-retires] summary'), new RegExp(`Retirés par le vidage .*\\(${mock.mc_courses.length}\\)`));
       await page.click('[data-cmc-retires] summary');

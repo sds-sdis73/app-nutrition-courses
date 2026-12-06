@@ -703,8 +703,8 @@ function carteEnvoi() {
     <button class="btn small ${tout ? '' : 'primary'}" data-act="cmc-envoyer">${ICON.cart} ${tout ? 'Renvoyer' : 'Envoyer vers les courses'}</button></section>`;
 }
 
-// Vider : articles Monsieur Cuisine du moment masqués, ajouts à la main supprimés, coches remises à zéro.
-// Les réglages des articles (nom, rayon, précision, masqué) sont gardés.
+// Vider : articles Monsieur Cuisine du moment masqués, ajouts à la main supprimés, modifications des articles et
+// « j'en ai déjà » de la semaine effacés. Restent : les corrections de rayon et les produits de base toujours à la maison.
 async function viderListe({ auto = false } = {}) {
   if (vidageEnCours) return;
   vidageEnCours = true;
@@ -714,7 +714,15 @@ async function viderListe({ auto = false } = {}) {
     const ids = new Set(ajouts.map((x) => x.id));
     ajouts = [];
     state.extras = state.extras.filter((x) => !ids.has(x.id));
-    if (modifsDispo) for (const [cle, m] of Object.entries(modifs)) if (m.coche || m.forcer) await ecrireModif(cle, { coche: false, coche_le: null, coche_par: null, forcer: false });
+    // Nouvelle semaine : les modifications des articles repartent à zéro (quantité, nom, précision, masqué, « racheter »,
+    // coches). Seule la correction de rayon est gardée : c'est une préférence durable.
+    if (modifsDispo) for (const [cle, m] of Object.entries(modifs)) {
+      if (m.coche || m.forcer || m.masque || m.nom || m.quantite || m.unite || m.precision) {
+        await ecrireModif(cle, { nom: null, quantite: null, unite: null, precision: null, masque: false, forcer: false, coche: false, coche_le: null, coche_par: null });
+      }
+    }
+    // « J'en ai déjà » vaut pour une semaine ; les produits de base toujours à la maison (sel, poivre, huile…) restent.
+    for (const pl of state.placards.filter((x) => x.type === 'stock')) await Data.deletePlacard(pl.id);
     sauverCache();
     if (auto) toast('Nouvelle semaine : la liste de courses a été vidée');
   } finally { vidageEnCours = false; }
@@ -1041,7 +1049,7 @@ const actions = {
     render();
   },
   'cmc-vider': async () => {
-    if (!(await confirmSheet('Vider toute la liste de courses ? Les articles de Monsieur Cuisine présents maintenant seront retirés de la liste, tes ajouts supprimés et les coches remises à zéro.', 'Vider'))) return;
+    if (!(await confirmSheet('Vider toute la liste de courses ? Les articles de Monsieur Cuisine présents maintenant seront retirés de la liste, tes ajouts supprimés, et les modifications de la semaine (quantités, noms, articles masqués, « j\'en ai déjà », coches) effacées. Les produits de base toujours à la maison restent.', 'Vider'))) return;
     try { await viderListe(); toast('Liste vidée'); } catch (e) { fail(e); }
     render();
   },
