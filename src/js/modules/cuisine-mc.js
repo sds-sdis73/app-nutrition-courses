@@ -918,10 +918,19 @@ function renduCourses(renduMiam) {
       <button class="btn small" data-act="cmc-forcer" data-cle="${esc(a.cle)}">Le racheter</button></div>`).join('')}</details>` : '';
   const masques = l.masques.length ? `<details class="cmc-plie"><summary>Articles masqués (${l.masques.length})</summary>
     ${l.masques.map((a) => `<div class="cmc-mini"><span class="grow">${esc(a.nom)}</span><button class="btn small" data-act="cmc-reafficher" data-cle="${esc(a.cle)}">Réafficher</button></div>`).join('')}</details>` : '';
+  // Articles encore dans la liste Lidl mais mis de côté par le dernier vidage : visibles, et remis d'une touche.
+  const masquesVidage = new Set(vidage.mc_ids || []);
+  const retires = coursesMc.filter((c) => masquesVidage.has(c.mc_id));
+  const dateVidage = vidage.vide_le ? new Date(vidage.vide_le).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+  const retiresHtml = retires.length ? `<details class="cmc-plie" data-cmc-retires><summary>Retirés par le vidage${dateVidage ? ` du ${esc(dateVidage)}` : ''} (${retires.length})</summary>
+    <p class="muted small cmc-note">Ces articles sont encore dans ta liste de courses Monsieur Cuisine (Lidl). Tribu les a mis de côté en vidant la liste : retire-les aussi dans l'appli Monsieur Cuisine, ou remets-les ici.</p>
+    ${retires.map((c) => `<div class="cmc-mini"><span class="grow">${esc(c.nom)}${c.quantite ? ` <span class="muted small">${esc([c.quantite, c.unite].filter(Boolean).join(' '))}</span>` : ''}${c.recette ? `<span class="muted small"> · ${esc(c.recette)}</span>` : ''}</span>
+      <button class="btn small" data-act="cmc-remettre" data-id="${esc(c.mc_id)}">Remettre</button></div>`).join('')}
+    ${retires.length > 1 ? '<button class="btn small block" data-act="cmc-remettre" data-id="*">Tout remettre dans la liste</button>' : ''}</details>` : '';
   const materiel = l.materiel.length ? `<p class="muted small cmc-note">Matériel retiré de la liste : ${esc(l.materiel.join(', '))}.</p>` : '';
   const corps = l.total ? l.rayons.map(blocRayon).join('') + finis
     : `<div class="empty">${ICON.cart}<p>Aucun article à acheter.</p><p class="small">Ajoute des recettes à ta liste dans Monsieur Cuisine, ou un article ci-dessus.</p></div>`;
-  return `${carteLiaison()}${form}${entete}${corps}${placard}${masques}${materiel}
+  return `${carteLiaison()}${form}${entete}${corps}${placard}${retiresHtml}${masques}${materiel}
     ${modifsDispo ? '' : '<p class="muted small cmc-note">Cochage partagé et modifications : migration 2026-11-16_cuisine-mc.sql à appliquer.</p>'}`;
 }
 const UNITES_CHOIX = ['', 'g', 'kg', 'ml', 'cl', 'l', 'pièce', 'c. à s.', 'c. à c.', 'pincée', 'gousse', 'botte', 'sachet', 'boîte', 'pot', 'tranche', 'barquette', 'paquet', 'filet'];
@@ -1023,6 +1032,12 @@ const actions = {
   'cmc-envoyer': async (b) => {
     b.disabled = true;
     try { await envoyerSemaine(state.week); } catch (e) { fail(e); }
+    render();
+  },
+  'cmc-remettre': async (b) => {
+    const id = b.dataset.id;
+    const reste = id === '*' ? (vidage.mc_ids || []).filter((x) => !coursesMc.some((c) => c.mc_id === x)) : (vidage.mc_ids || []).filter((x) => x !== id);
+    try { await enregistrerVidage({ ...vidage, mc_ids: reste }); toast(id === '*' ? 'Articles remis dans la liste' : 'Article remis dans la liste'); } catch (e) { fail(e); }
     render();
   },
   'cmc-vider': async () => {

@@ -302,6 +302,21 @@ module.exports = {
       const v = mock.courses_vidages[0];
       assert.ok(mock.mc_courses.every((c) => v.mc_ids.includes(c.mc_id)), 'tous les articles Monsieur Cuisine du moment masqués');
       assert.ok(v.mc_ids.some((id) => id.startsWith('p:')), 'les repas planifiés dans l\'appli aussi');
+      // Les articles Lidl mis de côté restent visibles dans « Retirés par le vidage », et se remettent d'une touche.
+      assert.match(await texte(page, '[data-cmc-retires] summary'), new RegExp(`Retirés par le vidage .*\\(${mock.mc_courses.length}\\)`));
+      await page.click('[data-cmc-retires] summary');
+      await page.click(`[data-cmc-retires] [data-act="cmc-remettre"][data-id="${mock.mc_courses[0].mc_id}"]`);
+      await page.waitForTimeout(800);
+      assert.equal(await page.$$eval('.cmc-art', (l) => l.length), 1, 'article remis dans la liste');
+      assert.ok(!mock.courses_vidages[0].mc_ids.includes(mock.mc_courses[0].mc_id));
+      await page.click('[data-cmc-retires] summary').catch(() => {});
+      await page.click('[data-cmc-retires] [data-act="cmc-remettre"][data-id="*"]');
+      await page.waitForTimeout(800);
+      assert.equal(await page.$('[data-cmc-retires]'), null, 'plus rien de retiré');
+      // On revide pour la suite du scénario.
+      await page.click('[data-act="cmc-vider"]');
+      await page.click('.sheet-wrap.open [data-x="yes"]');
+      await page.waitForTimeout(1200);
       // Synchro suivante : un article retiré de Monsieur Cuisine, un nouvel article ajouté.
       const retire = mock.mc_courses.shift();
       mock.mc_courses.push({ ...retire, mc_id: 'c:nouveau', nom: 'Pois chiches', recette: null, coche: false });

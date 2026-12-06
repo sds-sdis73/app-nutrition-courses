@@ -231,21 +231,28 @@ async function synchroniser(admin: SupabaseClient, foyerId: string) {
     // Liste de courses : ingrédients des recettes et articles ajoutés à la main.
     const courses = await mc.get("api/v1/users/shoppingList");
     const lignesCourses: Record<string, unknown>[] = [];
-    for (const sr of courses?.shoppingListRecipes ?? []) {
+    // Identifiant propre à chaque ajout dans la liste Lidl : l'entrée de la liste (sr.id), puis l'ingrédient. Le seul numéro
+    // d'ingrédient se répète quand une recette est mise deux fois, ou retirée puis remise : la même recette ajoutée deux fois
+    // faisait échouer l'enregistrement, et un article retiré puis rajouté restait masqué par le vidage de la liste.
+    const vus = new Map<string, number>();
+    const unique = (id: string) => { const n = (vus.get(id) ?? 0) + 1; vus.set(id, n); return n > 1 ? `${id}#${n}` : id; };
+    (courses?.shoppingListRecipes ?? []).forEach((sr: any, i: number) => {
       const r = sr.recipe ?? {};
-      for (const z of r.ingredients ?? []) {
+      const entree = sr.id ?? sr.shoppingListRecipeId ?? `${r.id ?? "x"}-${i}`;
+      (r.ingredients ?? []).forEach((z: any, j: number) => {
         const q = separer(z.name ?? "?", z.amount, z.unit);
-        lignesCourses.push({ foyer_id: foyerId, mc_id: `r:${z.id}`, nom: q.nom, quantite: q.quantite, unite: q.unite,
+        lignesCourses.push({ foyer_id: foyerId, mc_id: unique(`r:${entree}:${z.id ?? j}`), nom: q.nom, quantite: q.quantite, unite: q.unite,
           rayon: z.ingredientCategory?.name ?? null, rayon_ordre: z.ingredientCategory?.order ?? null, coche: !!z.isTicked, recette: r.name ?? null, updated_at: maintenant.toISOString() });
-      }
-    }
-    for (const c of courses?.shoppingListCustomItems ?? []) {
+      });
+    });
+    (courses?.shoppingListCustomItems ?? []).forEach((c: any, k: number) => {
       const q = separer(c.name ?? "?", c.amount, null);
-      lignesCourses.push({ foyer_id: foyerId, mc_id: `c:${c.id}`, nom: q.nom, quantite: q.quantite, unite: q.unite, rayon: null, rayon_ordre: null,
+      lignesCourses.push({ foyer_id: foyerId, mc_id: unique(`c:${c.id ?? k}`), nom: q.nom, quantite: q.quantite, unite: q.unite, rayon: null, rayon_ordre: null,
         coche: !!c.isTicked, recette: null, updated_at: maintenant.toISOString() });
-    }
-    await admin.from("mc_courses").delete().eq("foyer_id", foyerId);
+    });
+    // Écrire d'abord, puis retirer ce qui n'est plus dans la liste Lidl : un échec d'écriture ne vide plus la liste.
     if (lignesCourses.length) { const { error } = await admin.from("mc_courses").upsert(lignesCourses); if (error) throw error; }
+    { const { error } = await admin.from("mc_courses").delete().eq("foyer_id", foyerId).lt("updated_at", maintenant.toISOString()); if (error) throw error; }
 
     // Recettes : les miennes, mes favoris, et celles du planning (détail complet, au plus MAX_DETAILS par passage).
     const perso = liste(await mc.get("api/v3/auth/user/recipes?size=50&page=1&sortBy%5B0%5D%5Bfield%5D=lastUpdated&sortBy%5B0%5D%5Bdirection%5D=DESC&q="));
