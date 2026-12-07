@@ -158,7 +158,41 @@ module.exports = {
       assert.match(t, /Matériel retiré de la liste : plat à gratin/);
       assert.match(t, /Déjà au placard \(1\)/);
       assert.doesNotMatch(await texte(page, '.cmc-rayon'), /Sel/);
-      assert.ok(await page.$('.cmc-magasin [data-act="cmc-panier-u"]'), 'bouton Panier U présent');
+      assert.ok(await page.$('.cmc-magasin [data-act="cmc-paniers"]'), 'bouton Paniers drive présent');
+    } },
+    { name: 'paniers drive : fruits et légumes chez L\'Eau Vive par défaut, choix par article et par rayon, gardé', fn: async ({ page }) => {
+      await page.click('.cmc-magasin [data-act="cmc-paniers"]');
+      await page.waitForSelector('.pn-totaux');
+      const choix = (nom) => page.$eval(`xpath=//div[contains(@class,"pu-ligne")][.//span[contains(., "${nom}")]]//button[@aria-pressed="true"]`, (e) => e.dataset.m);
+      assert.equal(await choix('Ail'), 'ev');
+      assert.equal(await choix('Crème fraîche'), 'u');
+      const totaux = async () => page.$$eval('.pn-total b', (l) => l.map((e) => Number(e.textContent)));
+      const [u0, ev0] = await totaux();
+      assert.ok(ev0 >= 1 && u0 >= 1, `répartition par défaut ${u0}/${ev0}`);
+      await page.click('xpath=//div[contains(@class,"pu-ligne")][.//span[contains(., "Crème fraîche")]]//button[@data-m="ev"]');
+      assert.equal(await choix('Crème fraîche'), 'ev');
+      assert.deepEqual(await totaux(), [u0 - 1, ev0 + 1]);
+      await page.click('xpath=//div[contains(@class,"pn-rayon-tete")][.//b[.="Fruits & légumes"]]//button');
+      assert.equal(await choix('Ail'), 'u');
+      await page.click('xpath=//div[contains(@class,"pn-rayon-tete")][.//b[.="Fruits & légumes"]]//button');
+      assert.equal(await choix('Ail'), 'ev');
+      await H.closeSheets(page);
+      await page.click('.cmc-magasin [data-act="cmc-paniers"]');
+      await page.waitForSelector('.pn-totaux');
+      assert.equal(await choix('Crème fraîche'), 'ev', 'choix gardé');
+      await page.click('.pn-total.ev');
+      await page.waitForSelector('[data-x="retour"]');
+      const lien = await page.$eval('[data-x="ouvrir"]', (e) => decodeURIComponent(e.getAttribute('href')));
+      assert.match(lien, /^https:\/\/www\.eau-vive\.com\/magasin-bio#tribu-ev=/);
+      assert.match(lien, /Crème fraîche~300~ml/);
+      assert.doesNotMatch(lien, /Pois chiches|Sel~/);
+      const favori = await page.$eval('[data-x="favori"]', (e) => decodeURIComponent(e.getAttribute('href')));
+      assert.match(favori, /^javascript:\(function remplirPanierEauVive/);
+      assert.match(favori, /\(function choixPoidsEauVive/);
+      await page.click('[data-x="retour"]');
+      await page.waitForSelector('.pn-totaux');
+      await page.click('xpath=//div[contains(@class,"pu-ligne")][.//span[contains(., "Crème fraîche")]]//button[@data-m="u"]');
+      await H.closeSheets(page);
     } },
     { name: 'cocher : écrit dans courses_modifs ; un rayon terminé passe à la fin', fn: async ({ page }) => {
       for (const cle of ['ail', 'chou fleur', 'poireaux'.replace(/x$/, '')]) { await cocher(page, cle); await page.waitForTimeout(350); }

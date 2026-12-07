@@ -50,3 +50,43 @@ describe('magasin Courses U', () => {
     assert.equal(app.nomMagasin('uexpress-chambery'), 'U Express Chambery');
   });
 });
+
+describe('panier L\'Eau Vive : poids et nombre à commander', () => {
+  // Fiches réelles (capture du 2026-12-07, magasin de Saint-Alban-Leysse), réduites aux champs utiles.
+  const carotte = { weightInfos: { unit: 'Kg', variableWeight: true, perUnitWeight: 125, unitPerUnit: 8 }, weightOptions: [{ slugName: '500', currentWeight: '500' }, { slugName: '1000', currentWeight: '1000' }] };
+  const pomme = { weightInfos: { unit: 'Kg', variableWeight: true, perUnitWeight: 150 }, weightOptions: [{ slugName: '1000', currentWeight: '1000' }, { slugName: '500', currentWeight: '500' }, { slugName: '2000', currentWeight: '2000' }] };
+  const c = (b, p) => { const r = app.choixPoidsEauVive(b, p); return `${r.quantity}×${r.weight_option}`; };
+  test('le poids vendu le plus proche au-dessus du besoin, le moins de surplus puis le moins de sachets', () => {
+    assert.equal(c({ v: 400, base: 'g' }, carotte), '1×500');
+    assert.equal(c({ v: 800, base: 'g' }, carotte), '1×1000');
+    assert.equal(c({ v: 1500, base: 'g' }, carotte), '3×500');
+    assert.equal(c({ v: 2000, base: 'g' }, pomme), '1×2000');
+    assert.equal(c({ v: 510, base: 'g' }, carotte), '1×500', '5 % de marge');
+  });
+  test('pièces converties en grammes avec le poids d\'une pièce ; besoin inconnu : le plus petit sachet', () => {
+    assert.equal(c({ v: 6, base: 'pièce' }, pomme), '1×1000'); // 6 × 150 g = 900 g
+    assert.equal(c({ v: 3, base: 'pièce' }, carotte), '1×500');
+    assert.equal(c(null, pomme), '1×500');
+  });
+  test('produit sans choix de poids : nombre de pièces, ou besoin ÷ poids du paquet', () => {
+    assert.equal(c({ v: 2, base: 'pièce' }, { weightInfos: {} }), '2×null');
+    assert.equal(c({ v: 600, base: 'g' }, { weightInfos: { weight: 250, unit: 'g' } }), '3×null');
+    assert.equal(c({ v: 600, base: 'g' }, { weightInfos: { weight: 0.5, unit: 'Kg' } }), '2×null');
+    assert.equal(c(null, {}), '1×null');
+  });
+  test('liste codée pour le favori : aller-retour, caractères réservés retirés', () => {
+    const code = app.PanierEV.code([{ nom: 'Carottes', besoin: '1,5 kg' }, { nom: 'Pommes | Juliet', besoin: '6' }, { nom: 'Persil', besoin: null }]);
+    assert.equal(code, 'Carottes~1500~g|Pommes Juliet~6~pièce|Persil~~');
+    assert.deepEqual(JSON.parse(JSON.stringify(app.PanierEV.lire(code))), [
+      { nom: 'Carottes', besoin: { v: 1500, base: 'g' } }, { nom: 'Pommes Juliet', besoin: { v: 6, base: 'pièce' } }, { nom: 'Persil', besoin: null }]);
+  });
+  test('magasin par défaut : fruits et légumes chez L\'Eau Vive, le reste chez U ; choix mémorisé', () => {
+    const ail = { cle: 'test-ail', rayon: 'Fruits & légumes' }, riz = { cle: 'test-riz', rayon: 'Épicerie salée' };
+    assert.equal(app.PanierEV.magasin(ail), 'ev');
+    assert.equal(app.PanierEV.magasin(riz), 'u');
+    app.PanierEV.setMagasin(riz, 'ev');
+    assert.equal(app.PanierEV.repartir([ail, riz]).ev.map((a) => a.cle).join(','), 'test-ail,test-riz');
+    app.PanierEV.setMagasin(riz, 'u');
+    assert.equal(app.PanierEV.magasin(riz), 'u');
+  });
+});
