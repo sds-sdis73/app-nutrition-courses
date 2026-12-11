@@ -5,7 +5,7 @@
 function render() {
   const main = $('#main');
   let m = Modules.get(state.tab);
-  if (!m || !m.rendu || !Modules.visible(m)) { state.tab = ECRAN_OUVERTURE; m = Modules.get(ECRAN_OUVERTURE); }
+  if (!m || !m.rendu || !Modules.visible(m)) { state.tab = Nav.resoudre(ECRAN_OUVERTURE); m = Modules.get(state.tab); }
   $('#title').textContent = Modules.titre(m);
   Nav.marquer(m.onglet);
   if (m.onglet !== 'plus') store.set(`vue:${m.onglet}`, m.id);

@@ -265,9 +265,9 @@ const Nav = {
     if (ONGLETS.some((o) => o.id === cible)) {
       const vues = Modules.vues(cible);
       const der = store.get(`vue:${cible}`, null);
-      return vues.some((v) => v.id === der) ? der : vues[0]?.id || ECRAN_OUVERTURE;
+      return vues.some((v) => v.id === der) ? der : vues[0]?.id || 'plus';
     }
-    return ECRAN_OUVERTURE;
+    return cible === ECRAN_OUVERTURE ? 'plus' : this.resoudre(ECRAN_OUVERTURE);
   },
   marquer(onglet) { $$('.tabbar button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === onglet ? 'page' : 'false')); },
   // Barre de segments de l'onglet courant (ou retour vers « Plus »).

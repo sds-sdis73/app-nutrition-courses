@@ -15,7 +15,7 @@ describe('registre des modules', () => {
   });
   test('segments de chaque onglet', () => {
     const seg = (o) => plain(app.Modules.vues(o).map((m) => m.id));
-    assert.deepEqual(seg('poele'), ['poele']);
+    assert.deepEqual(seg('poele'), ['poele-edilkamin']);
     assert.deepEqual(seg('energie'), ['energie']);
     assert.deepEqual(seg('cuisine'), ['planning', 'courses']);
     assert.deepEqual(seg('famille'), ['agenda', 'taches']);
@@ -30,18 +30,24 @@ describe('registre des modules', () => {
     assert.equal(app.Nav.resoudre('energie'), 'energie');
     assert.equal(app.Nav.resoudre('forme'), 'forme');
     assert.equal(app.Nav.resoudre('plus'), 'plus');
-    for (const ancien of ['aujourdhui', 'suivi', 'recettes', 'scan', 'batch', 'accueil', 'nimporte']) assert.equal(app.Nav.resoudre(ancien), 'poele', ancien);
+    for (const ancien of ['aujourdhui', 'suivi', 'recettes', 'scan', 'batch', 'accueil', 'nimporte']) assert.equal(app.Nav.resoudre(ancien), 'poele-edilkamin', ancien);
   });
-  test('écran d\'attente du Poêle : remplacé dès qu\'un module s\'enregistre dans l\'onglet', () => {
-    assert.ok(app.Modules.visible(app.Modules.get('poele')));
-    app.Modules.register({ id: 'essai-poele', onglet: 'poele', segment: 'Mon poêle', ordre: 10, rendu: () => '' });
+  test('onglet Poêle : l\'appli du poêle remplace l\'écran d\'attente ; le cadre ne reçoit jamais le code', () => {
+    assert.ok(!app.Modules.visible(app.Modules.get('poele')), 'écran d\'attente masqué');
+    assert.equal(app.Nav.resoudre('poele'), 'poele-edilkamin');
+    const P = app.modules['poele-edilkamin'];
+    assert.equal(P.POELE_ORIGINE, 'https://poele-relais-test.netlify.app');
+    const avant = app.state.compte;
+    app.state.members.push({ id: 'mp', nom: 'Manon' });
+    app.state.compte = { member_id: 'mp' };
     try {
-      assert.ok(!app.Modules.visible(app.Modules.get('poele')));
-      assert.deepEqual(plain(app.Modules.vues('poele').map((m) => m.id)), ['essai-poele']);
-    } finally {
-      app.Modules.liste.splice(app.Modules.liste.findIndex((m) => m.id === 'essai-poele'), 1);
-      delete app.Modules.par['essai-poele'];
-    }
+      const u = new URL(P.adresseCadre());
+      assert.equal(u.origin, P.POELE_ORIGINE);
+      const h = new URLSearchParams(u.hash.slice(1));
+      assert.equal(h.get('integre'), '1');
+      assert.equal(h.get('qui'), 'Manon');
+      assert.equal(h.get('code'), null);
+    } finally { app.state.compte = avant; app.state.members.pop(); }
   });
   test('enregistrement refusé : doublon, onglet inconnu, champ inconnu, action déjà prise', () => {
     assert.throws(() => app.Modules.register({ id: 'agenda', onglet: 'famille', rendu: () => '' }), /deux fois/);

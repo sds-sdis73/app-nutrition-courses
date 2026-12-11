@@ -1474,6 +1474,12 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 .notif-switch:checked::after { transform: translateX(20px); }
 .notif-switch:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .notif-switch, .notif-switch::after { transition: none; } }
+/* ==== module poele-edilkamin ==== */
+/* Onglet Poêle : le cadre de l'appli du poêle occupe toute la zone entre l'en-tête et la barre d'onglets. */
+.poele-place { min-height: 1px; }
+.poele-hote { position: fixed; left: 0; right: 0; z-index: 5; background: var(--bg); display: flex; flex-direction: column; }
+.poele-cadre { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+.poele-hote .empty { margin: auto; padding: 24px; text-align: center; }
 /* ==== module taches ==== */
 /* Module « Tâches et listes » : uniquement les jetons du thème (univers graphiques) */
 .taches { padding-bottom: 8px; }
@@ -3658,7 +3664,7 @@ const APP_VERSION = '2026-12-11.1';
 const SUPABASE_URL = 'https://svugddkrptqpjmywhorb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2dWdkZGtycHRxcGpteXdob3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5MjU5NDgsImV4cCI6MjEwODUwMTk0OH0.63RETgf7rbVMquGV-7ooY3qn-Qf31uVCA3ZBfqBvFcI';
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-// Écran affiché à l'ouverture et quand une adresse ne correspond à aucun écran (ancien « Aujourd'hui » compris).
+// Onglet affiché à l'ouverture et quand une adresse ne correspond à aucun écran (ancien « Aujourd'hui » compris).
 const ECRAN_OUVERTURE = 'poele';
 // ---------------------------------------------------------------------------
 // Icônes
@@ -4154,9 +4160,9 @@ const Nav = {
     if (ONGLETS.some((o) => o.id === cible)) {
       const vues = Modules.vues(cible);
       const der = store.get(`vue:${cible}`, null);
-      return vues.some((v) => v.id === der) ? der : vues[0]?.id || ECRAN_OUVERTURE;
+      return vues.some((v) => v.id === der) ? der : vues[0]?.id || 'plus';
     }
-    return ECRAN_OUVERTURE;
+    return cible === ECRAN_OUVERTURE ? 'plus' : this.resoudre(ECRAN_OUVERTURE);
   },
   marquer(onglet) { $$('.tabbar button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === onglet ? 'page' : 'false')); },
   // Barre de segments de l'onglet courant (ou retour vers « Plus »).
@@ -5075,7 +5081,7 @@ function openSettings() {
 function render() {
   const main = $('#main');
   let m = Modules.get(state.tab);
-  if (!m || !m.rendu || !Modules.visible(m)) { state.tab = ECRAN_OUVERTURE; m = Modules.get(ECRAN_OUVERTURE); }
+  if (!m || !m.rendu || !Modules.visible(m)) { state.tab = Nav.resoudre(ECRAN_OUVERTURE); m = Modules.get(state.tab); }
   $('#title').textContent = Modules.titre(m);
   Nav.marquer(m.onglet);
   if (m.onglet !== 'plus') store.set(`vue:${m.onglet}`, m.id);
@@ -8090,6 +8096,114 @@ Modules.register({
   },
   rendu,
   expose: { TYPES_NOTIF, PREFS_DEFAUT, prefsEffectives, veut, enSilence, libelleSilence, typesAffiches, prefsAnciennes, prefs, programmer, annuler, rappelsAgenda, rappelsPersonnes, heureFr, planifier },
+});
+})();
+// ==== module poele-edilkamin ====
+(function () {
+// Module « Poêle » (onglet Poêle) : l'appli du poêle à granulés (Edilkamin), hébergée avec son relais sur Netlify,
+// affichée dans un cadre (iframe). Rien n'est recopié dans Tribu : identifiants Edilkamin, relevés et commandes
+// restent du côté du relais. Voir INTEGRATION-TRIBU.md du projet « Appli Edilkamin ».
+//  - Le code de la maison n'est ni dans Tribu ni dans ce dépôt (public) : l'appli du poêle le demande elle-même
+//    une fois par appareil et le garde. Tribu lui transmet seulement le prénom (journal des actions).
+//  - Le cadre n'existe que pendant que l'onglet est affiché : l'appli du poêle ne relit l'état (et ne réveille
+//    le poêle) que lorsqu'elle est visible. Un cadre caché resterait « au premier plan » pour elle et réveillerait
+//    le poêle toutes les minutes : il est donc détruit dès qu'on quitte l'onglet.
+//  - Le cadre est posé par-dessus la zone de contenu (hors de #main) : un nouvel affichage de Tribu pendant qu'on
+//    est sur l'onglet ne le recharge pas.
+const POELE_ORIGINE = 'https://poele-relais-test.netlify.app';
+
+let hote = null;      // conteneur du cadre (dans body), ou null quand l'onglet n'est pas affiché
+let cadre = null;
+let observateur = null;
+
+const actif = () => state.tab === 'poele-edilkamin';
+const prenom = () => (memberById(state.compte?.member_id)?.nom || '').trim().slice(0, 30);
+
+// Adresse du cadre : mode intégré (marge du haut réduite) et prénom ; jamais le code.
+function adresseCadre() {
+  const p = new URLSearchParams({ integre: '1' });
+  if (prenom()) p.set('qui', prenom());
+  return `${POELE_ORIGINE}/#${p.toString()}`;
+}
+
+// Couleurs de fond, de texte et de filets de l'univers de Tribu ; les couleurs d'usage du poêle (pièce, consigne,
+// alertes) et ses polices restent les siennes (les polices de Tribu ne sont pas chargées dans le cadre).
+function variablesTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n) => cs.getPropertyValue(n).trim();
+  const out = {};
+  const map = { '--fond': '--bg', '--fond-2': '--bg', '--fond-carte': '--surface', '--encre': '--text', '--gris': '--muted', '--filet': '--border' };
+  for (const [poele, tribu] of Object.entries(map)) if (v(tribu)) out[poele] = v(tribu);
+  return out;
+}
+
+function placer() {
+  if (!hote) return;
+  const place = $('[data-poele-place]');
+  const barre = $('.tabbar');
+  if (!place) return;
+  const haut = Math.max(0, place.getBoundingClientRect().top);
+  const bas = barre ? barre.getBoundingClientRect().height : 0;
+  hote.style.top = `${haut}px`;
+  hote.style.bottom = `${bas}px`;
+}
+
+function ouvrir() {
+  if (hote) { placer(); return; }
+  hote = document.createElement('div');
+  hote.className = 'poele-hote';
+  if (!navigator.onLine) {
+    hote.innerHTML = `<div class="empty">${ICON.info}<p>Hors ligne : le poêle n'est pas joignable.</p><p class="small">Il réapparaît dès le retour du réseau.</p></div>`;
+  } else {
+    cadre = document.createElement('iframe');
+    cadre.className = 'poele-cadre';
+    cadre.title = 'Poêle à granulés';
+    cadre.src = adresseCadre();
+    cadre.setAttribute('allow', 'clipboard-write');
+    hote.append(cadre);
+  }
+  document.body.append(hote);
+  placer();
+}
+
+function fermer() {
+  if (!hote) return;
+  hote.remove();
+  hote = null;
+  cadre = null;
+}
+
+// Après chaque affichage de Tribu : le cadre suit l'onglet (créé en arrivant, détruit en partant).
+function synchroniser() { if (actif() && $('[data-poele-place]')) ouvrir(); else fermer(); }
+
+function surveiller() {
+  if (observateur) return;
+  const main = $('#main');
+  if (!main || typeof MutationObserver === 'undefined') return;
+  observateur = new MutationObserver(() => synchroniser());
+  observateur.observe(main, { childList: true });
+  window.addEventListener('resize', placer);
+  window.addEventListener('online', () => { if (actif()) { fermer(); synchroniser(); } });
+}
+
+// L'appli du poêle annonce qu'elle est prête : on lui passe le thème de l'univers choisi.
+window.addEventListener('message', (ev) => {
+  if (ev.origin !== POELE_ORIGINE || !cadre || ev.source !== cadre.contentWindow) return;
+  if (ev.data && ev.data.type === 'poele:pret') cadre.contentWindow.postMessage({ type: 'poele:theme', variables: variablesTheme() }, POELE_ORIGINE);
+});
+
+Modules.register({
+  id: 'poele-edilkamin',
+  onglet: 'poele',
+  segment: 'Poêle',
+  ordre: 10,
+  libelle: 'Poêle',
+  rendu: () => {
+    surveiller();
+    setTimeout(synchroniser, 0);
+    return '<div class="poele-place" data-poele-place></div>';
+  },
+  expose: { POELE_ORIGINE, adresseCadre, variablesTheme },
 });
 })();
 // ==== module taches ====
