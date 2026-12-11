@@ -5,10 +5,10 @@
 // Cache local des données (dernier chargement) et file d'attente des saisies hors ligne.
 const Offline = {
   key: (k) => `cache:${foyer() || 'x'}:${k}`,
-  saveAll() { store.set(this.key('all'), { settings: state.settings, recipes: state.recipes, links: state.links, scans: state.scans.slice(0, 60), members: state.members, placards: state.placards, restes: state.restes, favoris: state.favoris, perso: state.perso }); },
-  saveWeek() { store.set(this.key(`week:${isoDate(state.week)}`), { plan: state.plan, checks: state.checks, extras: state.extras, journal: state.journal }); },
+  saveAll() { store.set(this.key('all'), { settings: state.settings, links: state.links, members: state.members, placards: state.placards }); },
+  saveWeek() { store.set(this.key(`week:${isoDate(state.week)}`), { extras: state.extras }); },
   restoreAll() { const c = store.get(this.key('all'), null); if (c) Object.assign(state, c); return !!c; },
-  restoreWeek() { const c = store.get(this.key(`week:${isoDate(state.week)}`), null); Object.assign(state, c || { plan: [], checks: {}, extras: [], journal: [] }); return !!c; },
+  restoreWeek() { const c = store.get(this.key(`week:${isoDate(state.week)}`), null); Object.assign(state, c || { extras: [] }); return !!c; },
 };
 const Queue = {
   list: () => store.get('queue', []),
@@ -24,17 +24,12 @@ const Queue = {
       for (const op of this.list()) {
         if (!navigator.onLine) break;
         try {
-          if (op.type === 'journal') { const { error } = await db.from(T.journal).insert(op.row); if (error) throw error; }
-          if (op.type === 'scan') { const { error } = await db.from(T.scans).insert(op.row); if (error) throw error; }
           if (op.type === 'forme') { const { error } = await db.from(op.table).upsert(op.row, { onConflict: op.onConflict || 'id' }); if (error) throw error; }
           if (op.type === 'forme-del') { const { error } = await db.from(op.table).delete().eq('id', op.id); if (error) throw error; }
           // Opérations génériques des modules (Sync.upsert / Sync.supprimer).
           if (op.type === 'upsert') { const { error } = await db.from(op.table).upsert(op.row, { onConflict: op.onConflict || 'id' }); if (error) throw error; }
           if (op.type === 'delete') { const { error } = await db.from(op.table).delete().eq('id', op.id); if (error) throw error; }
-          if (op.type === 'act') { const { error } = await db.from(T.activites).upsert(op.row, { onConflict: 'member_id,date,source,ref' }); if (error) throw error; }
-          if (op.type === 'act-del') { const { error } = await db.from(T.activites).delete().eq('member_id', op.member_id).eq('source', 'forme').eq('ref', op.ref); if (error) throw error; }
           store.set('queue', this.list().filter((x) => x.t !== op.t));
-          if (op.lid) state.journal = state.journal.filter((x) => x.id !== op.lid);
           done++;
         } catch (e) { console.warn('file d\'attente', e); if (isNetworkError(e)) break; }
       }
@@ -81,7 +76,7 @@ const Updater = {
     // Évite une boucle si le cache sert encore l'ancienne page après un rechargement.
     if (store.get('updateTried', null) === version) return this.banner(version);
     // Ne pas interrompre une saisie en cours (éditeur, feuille ouverte, scanner, mode cuisine).
-    if (sheets.length || Scanner.el || $('.cook')) { this.pending = version; return this.banner(version); }
+    if (sheets.length) { this.pending = version; return this.banner(version); }
     this.reload(version);
   },
   reload(version) {

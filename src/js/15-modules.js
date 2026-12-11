@@ -3,10 +3,10 @@
 // (fil de l'Accueil, bouton « + » d'ajout rapide, agenda). Mode d'emploi : src/js/modules/LISEZMOI.md.
 // ---------------------------------------------------------------------------
 const ONGLETS = [
-  { id: 'accueil', libelle: 'Accueil', icone: I('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>') },
-  { id: 'famille', libelle: 'Famille', icone: I('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>') },
+  { id: 'poele', libelle: 'Poêle', icone: I('<path d="M12 22c4 0 7-2.7 7-6.6 0-3.4-2.3-5.6-3.6-7.4-.4 1.6-1.3 2.8-2.6 3.4C13 8 11.6 5 9 2c0 3.6-4 6.6-4 11.4C5 19.3 8 22 12 22z"/><path d="M12 22c-1.7 0-3-1.2-3-3 0-1.6 1.2-2.6 2-3.6.4 1 1.1 1.6 2 1.8.3-.8.3-1.7 0-2.6 1.5 1 3 2.4 3 4.4 0 1.8-1.3 3-3 3z"/>') },
+  { id: 'energie', libelle: 'Énergie', icone: I('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>') },
   { id: 'cuisine', libelle: 'Cuisine', icone: I('<path d="M6 13.9A4 4 0 0 1 7.5 6a5 5 0 0 1 9 0A4 4 0 0 1 18 13.9V21H6z"/><path d="M6 17h12"/>') },
-  { id: 'forme', libelle: 'Forme', icone: I('<path d="m3 20 6.5-11 4 6.5L16 12l5 8z"/><path d="m8 11.5 1.5 1.5 1.6-1.6"/><circle cx="17.5" cy="5" r="1.8"/>') },
+  { id: 'famille', libelle: 'Famille', icone: I('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>') },
   { id: 'plus', libelle: 'Plus', icone: I('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>') },
 ];
 const CHAMPS_MODULE = ['id', 'onglet', 'segment', 'ordre', 'libelle', 'icone', 'description', 'rendu', 'ouvrir', 'actions', 'charger', 'tables', 'expose',
@@ -40,9 +40,7 @@ const Modules = {
   },
   get(id) { return this.par[id] || null; },
   masques() {
-    // Une seule fois : le Batch devient facultatif et masqué par défaut (Cuisine tient sur une ligne) ;
-    // on peut le réafficher dans Plus › Affichage.
-    if (!store.get('masques:v2', false)) { store.set('masques', [...new Set([...store.get('masques', []), 'batch'])]); store.set('masques:v2', true); }
+    // Écrans masquables (champ masquable) que la personne a masqués dans Plus › Affichage.
     return store.get('masques', []);
   },
   masquer(id, oui) { const s = new Set(this.masques()); if (oui) s.add(id); else s.delete(id); store.set('masques', [...s]); },
@@ -142,14 +140,14 @@ const Agenda = {
 // Analyseur : { type, libelle?, analyser(texte, ctx) => { score 0-1, resume, donnees } | null,
 //               enregistrer?(donnees, ctx) => Promise<message | void>, ouvrir(texte, ctx) }
 const AjoutRapide = {
-  TYPES: [['evenement', 'Événement'], ['tache', 'Tâche'], ['article', 'Article'], ['repas', 'Repas'], ['seance', 'Séance']],
+  TYPES: [['evenement', 'Événement'], ['tache', 'Tâche'], ['article', 'Article'], ['seance', 'Séance']],
   analyseurs: [],
   ajouter(a) {
     if (!this.TYPES.some(([t]) => t === a.type)) throw new Error(`ajout rapide : type inconnu « ${a.type} »`);
     if (typeof a.ouvrir !== 'function') throw new Error(`ajout rapide « ${a.type} » : ouvrir(texte) est obligatoire`);
     this.analyseurs.push(a);
   },
-  ctx() { return { maintenant: new Date(), membre: typeof journalMember === 'function' ? journalMember() : null, membres: state.members }; },
+  ctx() { return { maintenant: new Date(), membre: memberById(state.compte?.member_id) || null, membres: state.members }; },
   // Propositions triées (meilleur score d'abord), sans doublon de type.
   analyser(texte, ctx = this.ctx()) {
     const t = String(texte || '').trim();
@@ -267,9 +265,9 @@ const Nav = {
     if (ONGLETS.some((o) => o.id === cible)) {
       const vues = Modules.vues(cible);
       const der = store.get(`vue:${cible}`, null);
-      return vues.some((v) => v.id === der) ? der : vues[0]?.id || 'aujourdhui';
+      return vues.some((v) => v.id === der) ? der : vues[0]?.id || 'plus';
     }
-    return 'aujourdhui';
+    return cible === ECRAN_OUVERTURE ? 'plus' : this.resoudre(ECRAN_OUVERTURE);
   },
   marquer(onglet) { $$('.tabbar button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === onglet ? 'page' : 'false')); },
   // Barre de segments de l'onglet courant (ou retour vers « Plus »).

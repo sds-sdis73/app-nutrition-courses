@@ -1,11 +1,9 @@
 // Module « Cuisine reliée à Monsieur Cuisine » (onglet Cuisine).
 // Monsieur Cuisine fait foi : la fonction serveur « monsieur-cuisine » copie toutes les heures son planning,
 // sa liste de courses et ses recettes dans mc_planning, mc_courses et mc_recettes (lecture seule).
-// Quand la liaison est active, ce module habille les écrans du cœur « planning » (segment Repas) et
-// « courses » (segment Courses) ; sans liaison, ces écrans restent ceux de Miam (planning et liste de la semaine).
-//  - Repas : la semaine Monsieur Cuisine, la recette (ingrédients, étapes, portions), les calories de chacun
-//    (table Ciqual, ou à défaut les valeurs fournies par Monsieur Cuisine) et « J'ai mangé ça » vers le journal.
-//  - Courses : articles Monsieur Cuisine + ajouts à la main (courses_ajouts) + repas Miam de la semaine, rangés
+// Ce module dessine les écrans du cœur « planning » (segment Repas) et « courses » (segment Courses), avec ou sans liaison.
+//  - Repas : la semaine Monsieur Cuisine, la recette (ingrédients, étapes, portions), l'envoi des repas vers les courses.
+//  - Courses : articles Monsieur Cuisine + ajouts à la main (courses_ajouts) + repas envoyés, rangés
 //    dans l'ordre d'un supermarché, doublons fusionnés, matériel retiré, placard mis de côté ; chaque article est
 //    modifiable (table courses_modifs, appliquée par-dessus chaque synchro) et le cochage est partagé en direct.
 const cache = Modules.cache('cuisine-mc');
@@ -23,13 +21,12 @@ let modifsDispo = true;      // faux tant que la migration 2026-11-16_cuisine-mc
 // un article qui disparaît ensuite de Monsieur Cuisine sort de la liste masquée, et réapparaît s'il y est rajouté.
 let vidage = { vide_le: null, mc_ids: [], envois: [] };
 // envois : repas de la semaine envoyés vers la liste (bouton « Envoyer vers les courses »), copie de leurs ingrédients :
-// [{ ref: 'mc:<id>' | 'p:<id>', titre, date, lignes: [{ nom, quantite, unite }] }] ; remis à zéro par le vidage.
+// [{ ref: 'mc:<id>', titre, date, lignes: [{ nom, quantite, unite }] }] ; remis à zéro par le vidage.
 let envoisColonne = true;    // faux tant que la colonne envois (migration 2026-11-29_courses-envois.sql) manque
 let vidageTable = true;      // faux tant que la migration 2026-11-29_courses-vidage.sql n'est pas appliquée (repli : cet appareil)
 let vidageEnCours = false;
 let canal = null;            // abonnement temps réel
 let canalFoyer = null;
-const nutriCache = new Map();
 
 // ---------------------------------------------------------------------------
 // Rayons, dans l'ordre d'un supermarché
@@ -263,7 +260,7 @@ const produitParCle = (cle) => PAR_CLE.get(cle) || null;
 // Unité écrite devant le nom : « c.s. de concentré de tomates », « cac curcuma », « Pincée de thym », « Gousse ail ».
 const UNITE_DEVANT = /^(c\.\s?[sc]\.?|c\s[sc]|cac|cas|cuill[eè]res? [àa] (?:soupe|caf[ée])|pinc[ée]es?|gousses?|brins?|feuilles?|cubes?|morceaux?|tranches?|sachets?|bottes?|bo[iî]tes?|pots?)\s+(?:de\s+|d['’‘]\s*)?(.+)$/i;
 
-// Une ligne brute (Monsieur Cuisine, ajout, repas Miam) → nom affiché, clé, quantité de base.
+// Une ligne brute (Monsieur Cuisine, ajout, repas envoyé) → nom affiché, clé, quantité de base.
 function analyserLigne({ nom, quantite, unite }) {
   const brut = String(nom ?? '').replace(/[’‘`]/g, '\'').trim();
   let n = nettoyerNom(brut);
@@ -336,7 +333,7 @@ function formatProduit(qtes, p) {
 // Une coche est valable 7 jours : une liste oubliée ne reste pas cochée pour les courses suivantes.
 const cocheActive = (m, maintenant = new Date()) => !!m?.coche && (!m.coche_le || maintenant - new Date(m.coche_le) < 7 * JOUR);
 
-// lignes : [{ nom, quantite, unite, categorie?, recette?, source: 'mc'|'ajout'|'miam', ajoutId?, aisle? }]
+// lignes : [{ nom, quantite, unite, categorie?, recette?, source: 'mc'|'ajout'|'repas', ajoutId?, aisle? }]
 // modifs : { cle: ligne courses_modifs } ; placard(cle) → ligne placard | null.
 function construireListe(lignes, { modifs: mods = {}, placard = () => null, maintenant = new Date() } = {}) {
   const par = new Map();
@@ -400,7 +397,7 @@ function texteListe(liste, titre = 'Liste de courses') {
 }
 
 // ---------------------------------------------------------------------------
-// Recettes Monsieur Cuisine : ingrédients, nutrition
+// Recettes Monsieur Cuisine : ingrédients, étapes
 // ---------------------------------------------------------------------------
 // Monsieur Cuisine ne transmet pas toujours le nom des ingrédients dans le détail des recettes :
 // on reprend alors les lignes de sa liste de courses pour cette recette.
@@ -412,47 +409,9 @@ function ingredientsRecette(r, courses = []) {
   if (depuis.length) return { source: 'courses', lignes: depuis.map((c) => ({ nom: c.nom, quantite: c.quantite, unite: c.unite, groupe: '' })) };
   return { source: null, lignes: [] };
 }
-// Ligne d'ingrédient → ingrédient au format du cœur (recipeNutrition, table Ciqual).
-function versIngredientCoeur(l) {
-  const a = analyserLigne(l);
-  if (!a.cle) return null;
-  const q = a.v == null ? '' : String(Math.round(a.v * 100) / 100);
-  const parBase = { g: ['g', 1], ml: ['ml', 1], cc: ['c. à c.', 1], brin: ['g', 1], feuille: ['g', 0.5], cube: ['g', 10] };
-  const [unit, f] = parBase[a.base] || (['pincée', 'gousse', 'tranche', 'sachet', 'boîte', 'pot', 'botte'].includes(a.base) ? [a.base, 1] : ['pièce', 1]);
-  return { name: a.nom, qty: q && f !== 1 ? String(Math.round(Number(q) * f * 100) / 100) : q, unit };
-}
-// Valeurs par portion données par Monsieur Cuisine ([{ name: 'Calories', amount }…]) → nutriments du cœur.
-function nutrimentsMc(liste) {
-  if (!Array.isArray(liste)) return null;
-  const n = zeroN();
-  const champ = { kcal: /calor|energ/i, prot: /prot/i, gluc: /carbo|glucid/i, lip: /^fat|lipid|graisse/i, fib: /fib/i, suc: /sugar|sucre/i };
-  for (const x of liste) {
-    const v = Number(x?.amountFloat ?? x?.amount);
-    if (!isFinite(v)) continue;
-    for (const [k, re] of Object.entries(champ)) if (re.test(String(x?.name || ''))) { n[k] = v; break; }
-  }
-  return n.kcal > 0 ? n : null;
-}
 // Étapes à afficher : le texte, sinon le titre s'il fait une phrase (les étapes « Mode » du robot n'ont pas de texte).
 const etapesLisibles = (liste) => (liste || []).map((e) => String(e?.texte || '').trim() || (String(e?.titre || '').trim().split(/\s+/).length >= 3 ? String(e.titre).trim() : ''))
   .filter((t, i, a) => t && a.indexOf(t) === i);
-// Nutrition d'une portion standard : calculée avec Ciqual si assez d'ingrédients sont reconnus, sinon valeurs Monsieur Cuisine.
-function nutritionRecette(r) {
-  if (!r) return null;
-  const cle = `${r.mc_id}:${r.updated_at || ''}:${CQ.ready ? 1 : 0}`;
-  if (nutriCache.has(cle)) return nutriCache.get(cle);
-  let res = null;
-  const ing = ingredientsRecette(r, coursesMc);
-  if (CQ.ready && ing.lignes.length) {
-    const ings = ing.lignes.filter((l) => !estMateriel(l.nom)).map(versIngredientCoeur).filter(Boolean);
-    const rn = recipeNutrition({ ingredients: ings, servings: Number(r.portions) || 4 });
-    if (ings.length && rn.missing <= ings.length / 2 && rn.total.kcal > 0) res = { n: rn.perPortion, source: 'ciqual', manquants: rn.missing, total: ings.length };
-  }
-  if (!res) { const n = nutrimentsMc(r.nutriments); if (n) res = { n, source: 'mc' }; }
-  nutriCache.set(cle, res);
-  return res;
-}
-
 // ---------------------------------------------------------------------------
 // Planning
 // ---------------------------------------------------------------------------
@@ -493,7 +452,6 @@ function ilYa(date, maintenant = new Date()) {
 // Données : chargement, cache, temps réel
 // ---------------------------------------------------------------------------
 const lie = () => !!liaison && ['ok', 'erreur'].includes(liaison.statut);
-const actif = () => lie() || planning.length > 0 || coursesMc.length > 0;
 const absente = (e) => /does not exist|schema cache|PGRST205|42P01|relation/i.test(String(e?.message || e?.code || ''));
 function sauverCache() {
   cache.set('donnees', { liaison, planning, recettes: [...recettes.values()], coursesMc, ajouts, modifs, modifsDispo, vidage });
@@ -504,7 +462,6 @@ function lireCache() {
   liaison = c.liaison; planning = c.planning || []; recettes = new Map((c.recettes || []).map((r) => [Number(r.mc_id), r]));
   coursesMc = c.coursesMc || []; ajouts = c.ajouts || []; modifs = c.modifs || {}; modifsDispo = c.modifsDispo !== false;
   vidage = c.vidage || vidage;
-  nutriCache.clear();
   return true;
 }
 const lundiCourant = () => mondayOf(new Date());
@@ -534,12 +491,9 @@ async function charger(force, { horsLigne } = {}) {
   vidage = vidageTable ? (v.data ? { vide_le: v.data.vide_le, mc_ids: v.data.mc_ids || [], envois: v.data.envois } : { vide_le: null, mc_ids: [], envois: [] }) : store.get(`cmc:vidage:${f}`, { vide_le: null, mc_ids: [], envois: [] });
   envoisColonne = !vidageTable || !v.data || Array.isArray(v.data.envois);
   if (!Array.isArray(vidage.envois)) vidage.envois = store.get(`cmc:envois:${f}`, []);
-  nutriCache.clear();
   sauverCache();
   await entretenirVidage().catch((e) => console.warn('vidage des courses', e));
-  batchParDefaut();
   ecouter();
-  if (!CQ.ready) CQ.load().then(() => { nutriCache.clear(); if (['planning', 'cuisine-mc'].includes(state.tab) && !sheets.length) render(); }).catch(() => {});
 }
 // Changement reçu en direct (autre téléphone du foyer) : coche, modification ou ajout.
 function recevoir(table, p) {
@@ -551,7 +505,7 @@ function recevoir(table, p) {
   } else if (table === 'ajouts') {
     if (p.eventType === 'DELETE') ajouts = ajouts.filter((x) => x.id !== o.id);
     else if (n?.id) { const i = ajouts.findIndex((x) => x.id === n.id); if (i >= 0) ajouts[i] = n; else ajouts.push(n); }
-    // L'écran Miam (sans liaison) lit state.extras pour la semaine affichée.
+    // state.extras (semaine affichée) reste tenu à jour pour la sauvegarde hors ligne.
     if (n?.week === isoDate(state.week) && !state.extras.some((x) => x.id === n.id)) state.extras.push(n);
     if (p.eventType === 'DELETE') state.extras = state.extras.filter((x) => x.id !== o.id);
   }
@@ -570,15 +524,6 @@ function ecouter() {
     canalFoyer = foyer();
   } catch (e) { console.warn('temps réel des courses', e); }
 }
-// Batch cooking masqué par défaut quand le foyer suit Monsieur Cuisine sans l'utiliser (une seule fois par appareil).
-function batchParDefaut() {
-  if (!lie() || store.get('cmc:batch-auto', false)) return;
-  let usage = state.restes.length > 0;
-  try { usage = usage || computeBatch().stepsCount > 0; } catch { /* planning Miam indisponible */ }
-  if (!usage) Modules.masquer('batch', true);
-  store.set('cmc:batch-auto', true);
-}
-
 // ---------------------------------------------------------------------------
 // Lignes de la liste et écritures
 // ---------------------------------------------------------------------------
@@ -589,18 +534,6 @@ function lignesCourses() {
   for (const x of ajouts) {
     if (x.checked && !cocheActive(modifs[cleArticle(x.name)])) continue;
     lignes.push({ nom: x.name, quantite: x.qty || '', unite: '', source: 'ajout', ajoutId: x.id });
-  }
-  // Repas Miam planifiés cette semaine (les recettes Miam restent utilisables à côté de Monsieur Cuisine).
-  if (isoDate(state.week) === isoDate(lundiCourant())) {
-    for (const meal of state.plan) {
-      const rec = meal.reste_id ? null : recipeById(meal.recipe_id);
-      if (!rec || masques.has(`p:${meal.id}`)) continue;
-      const f = mealServings(meal) / (rec.servings || 1);
-      for (const ing of rec.ingredients || []) {
-        const v = lireNombre(ing.qty);
-        lignes.push({ nom: ing.name, quantite: v == null ? '' : String(v * f), unite: ing.unit, source: 'miam', recette: rec.title });
-      }
-    }
   }
   return lignes;
 }
@@ -620,10 +553,8 @@ function vidageDu(maintenant, videLe) {
 // Articles masqués encore présents dans Monsieur Cuisine (fonction pure) : un article retiré de Monsieur Cuisine sort
 // de la liste masquée, pour réapparaître si la recette y est rajoutée plus tard.
 const masquesRestants = (ids, courantes) => { const ici = new Set(courantes); return (ids || []).filter((id) => ici.has(id)); };
-// Ce que la liste affiche en ce moment, repéré pour le vidage : articles Monsieur Cuisine (mc_id) et repas planifiés
-// dans l'appli cette semaine (« p:<id du repas> »). Hors de la semaine en cours, les repas ne sont pas connus : on les garde.
-const semaineCourante = () => isoDate(state.week) === isoDate(lundiCourant());
-const idsAffiches = () => [...coursesMc.map((c) => c.mc_id), ...(semaineCourante() ? state.plan.filter((m) => m.recipe_id && !m.reste_id).map((m) => `p:${m.id}`) : [])];
+// Ce que la liste affiche en ce moment, repéré pour le vidage : articles Monsieur Cuisine (mc_id).
+const idsAffiches = () => coursesMc.map((c) => c.mc_id);
 
 async function enregistrerVidage(v) {
   vidage = v;
@@ -645,11 +576,10 @@ async function entretenirVidage() {
   if (!foyer() || vidageEnCours) return;
   if (!vidage.vide_le) { await enregistrerVidage({ vide_le: new Date().toISOString(), mc_ids: [], envois: vidage.envois || [] }); return; }
   if (vidageDu(new Date(), vidage.vide_le)) { await viderListe({ auto: true }); return; }
-  const repasGardes = semaineCourante() ? [] : (vidage.mc_ids || []).filter((id) => id.startsWith('p:'));
-  const restants = [...masquesRestants((vidage.mc_ids || []).filter((id) => !repasGardes.includes(id)), idsAffiches()), ...repasGardes];
+  const restants = masquesRestants(vidage.mc_ids || [], idsAffiches());
   if (restants.length !== (vidage.mc_ids || []).length) await enregistrerVidage({ ...vidage, mc_ids: restants });
 }
-// Repas d'une semaine (Monsieur Cuisine et appli) avec la copie de leurs ingrédients, aux portions prévues.
+// Repas Monsieur Cuisine d'une semaine avec la copie de leurs ingrédients, aux portions prévues.
 // sansDetail : recettes dont Monsieur Cuisine n'a pas transmis les ingrédients.
 function repasAEnvoyer(lundi) {
   const debut = isoDate(lundi), fin = isoDate(addDays(lundi, 6));
@@ -665,17 +595,6 @@ function repasAEnvoyer(lundi) {
       return { nom: nettoyerNom(l.nom) || l.nom, quantite: v == null ? String(l.quantite || '') : String(Math.round(v * f * 100) / 100), unite: l.unite || '' };
     }) });
   }
-  if (isoDate(state.week) === debut) {
-    for (const meal of state.plan) {
-      const rec = meal.reste_id ? null : recipeById(meal.recipe_id);
-      if (!rec) continue;
-      const f = mealServings(meal) / (rec.servings || 1);
-      out.push({ ref: `p:${meal.id}`, titre: rec.title, date: isoDate(addDays(lundi, Number(meal.day) || 0)), lignes: (rec.ingredients || []).map((ing) => {
-        const v = lireNombre(ing.qty);
-        return { nom: ing.name, quantite: v == null ? String(ing.qty || '') : String(Math.round(v * f * 100) / 100), unite: ing.unit || '' };
-      }) });
-    }
-  }
   return { repas: out, sansDetail };
 }
 // Envoyer les repas de la semaine affichée vers la liste : un repas déjà envoyé est remplacé (pas de double).
@@ -684,9 +603,7 @@ async function envoyerSemaine(lundi) {
   if (!repas.length) { toast(sansDetail.length ? 'Monsieur Cuisine n\'a pas transmis les ingrédients de ces recettes' : 'Aucun repas prévu cette semaine'); return; }
   const refs = new Set(repas.map((e) => e.ref));
   const envois = [...(vidage.envois || []).filter((e) => !refs.has(e.ref)), ...repas.map((e) => ({ ...e, envoye_le: new Date().toISOString() }))];
-  // Les repas de l'appli déjà ajoutés automatiquement à la liste (semaine en cours) passent par l'envoi : pas de double.
-  const masques = [...new Set([...(vidage.mc_ids || []), ...repas.filter((e) => e.ref.startsWith('p:')).map((e) => e.ref)])];
-  await enregistrerVidage({ ...vidage, mc_ids: masques, envois });
+  await enregistrerVidage({ ...vidage, envois });
   toast(`${repas.length} repas envoyé${repas.length > 1 ? 's' : ''} vers les courses${sansDetail.length ? ` (${sansDetail.length} sans ingrédients)` : ''}`);
 }
 // État d'envoi de la semaine affichée : combien de repas, combien déjà envoyés.
@@ -781,30 +698,20 @@ function carteLiaison() {
     ${lie() ? `<button class="btn small" data-act="cmc-synchro" aria-label="Synchroniser maintenant">${ICO_SYNC}<span>Synchroniser</span></button>` : ''}
     ${jamais && !lie() ? '<button class="btn small" data-act="mc-sheet">Comment relier ?</button>' : `<button class="icon-btn" data-act="mc-sheet" aria-label="État de la liaison Monsieur Cuisine">${ICON.info}</button>`}</div>`;
 }
-function choixSource() {
-  const src = store.get('cmc:source', 'mc');
-  return `<div class="cmc-sources" role="group" aria-label="Planning affiché">
-    <button data-act="cmc-source" data-v="mc" aria-pressed="${src !== 'miam'}">${ICON.chef} Monsieur Cuisine</button>
-    <button data-act="cmc-source" data-v="miam" aria-pressed="${src === 'miam'}">Mes repas Miam</button></div>`;
-}
-
 // ---------------------------------------------------------------------------
 // Rendu : Repas (semaine Monsieur Cuisine)
 // ---------------------------------------------------------------------------
-const kcalTxt = (r) => { const n = nutritionRecette(r); return n ? `${Math.round(n.n.kcal)} kcal/portion` : ''; };
 const imageRepas = (p, r) => safeUrl(p.image || r?.image || p.data?.recipe?.thumbnail?.landscape || '');
 function carteRepas(p) {
   const r = recettes.get(Number(p.recette_mc_id));
   const img = imageRepas(p, r);
   const duree = Number(p.duree_min || r?.duree_min) || 0;
-  const meta = [duree ? `${ICON.clock}<span>${duree} min</span>` : '', r ? `<span>${esc(kcalTxt(r))}</span>` : ''].filter(Boolean).join('');
+  const meta = duree ? `${ICON.clock}<span>${duree} min</span>` : '';
   return `<button class="cmc-repas" data-act="cmc-recette" data-id="${esc(p.mc_id)}">
     ${img ? `<img class="cmc-vignette" src="${esc(img)}" alt="" loading="lazy">` : `<span class="cmc-vignette">${ICON.chef}</span>`}
     <span class="grow"><b class="cmc-repas-titre">${esc(p.titre)}</b><span class="cmc-meta">${meta}</span></span>${ICON.next}</button>`;
 }
-function renduRepas(renduMiam) {
-  if (!actif()) return renduMiam();
-  if (store.get('cmc:source', 'mc') === 'miam') return choixSource() + carteEnvoi() + renduMiam();
+function renduRepas() {
   const jours = repasDeLaSemaine(planning, state.week);
   const auj = isoDate(new Date());
   const vide = jours.every((j) => !j.length);
@@ -815,17 +722,15 @@ function renduRepas(renduMiam) {
       <h3><span>${DAYS[i]} <span class="muted">${esc(fmtDay(date))}</span></span>${iso === auj ? '<span class="cmc-badge">Aujourd\'hui</span>' : ''}</h3>
       ${liste.length ? liste.map(carteRepas).join('') : '<p class="muted small">Rien de prévu</p>'}</section>`;
   }).join('');
-  return `${choixSource()}${weekNav()}${carteEnvoi()}${carteLiaison()}
+  return `${weekNav()}${carteEnvoi()}${carteLiaison()}
     ${vide ? `<div class="empty">${ICON.chef}<p>Rien de prévu dans Monsieur Cuisine cette semaine.</p><p class="small">Planifie tes recettes dans l'appli Monsieur Cuisine : elles arrivent ici à la synchronisation suivante.</p></div>` : `<div class="cmc-semaine">${html}</div>`}
     ${carteReglages()}`;
 }
 function carteReglages() {
-  const batch = Modules.get('batch');
   return `<section class="card cmc-reglages"><h3>Réglages de la cuisine</h3>
-    ${batch ? `<label class="check"><input type="checkbox" data-cmc-batch ${Modules.masques().includes('batch') ? '' : 'checked'}> Afficher le batch cooking</label>` : ''}
     <p class="muted small">Le planning et la liste de courses viennent de Monsieur Cuisine (lecture seule). Tes modifications de la liste restent dans Tribu, même après une synchronisation.</p></section>`;
 }
-// Feuille d'une recette : portions, calories de chacun, « J'ai mangé ça », ingrédients, étapes.
+// Feuille d'une recette : portions, ingrédients, étapes.
 function ouvrirRecette(id) {
   const p = planning.find((x) => String(x.mc_id) === String(id));
   const r = p ? recettes.get(Number(p.recette_mc_id)) : recettes.get(Number(id));
@@ -838,7 +743,6 @@ function ouvrirRecette(id) {
   const el = openSheet('<div data-cmc-recette></div>', { full: true });
   const dessiner = () => {
     const f = portions / base;
-    const nut = nutritionRecette(r);
     const groupes = new Map();
     for (const l of ing.lignes) { if (!groupes.has(l.groupe)) groupes.set(l.groupe, []); groupes.get(l.groupe).push(l); }
     const ligneIng = (l) => {
@@ -848,20 +752,12 @@ function ouvrirRecette(id) {
       return `<li${estMateriel(l.nom) ? ' class="muted"' : ''}><span class="cmc-q">${esc([q, u].filter(Boolean).join(' '))}</span>${esc(nettoyerNom(l.nom) || l.nom)}</li>`;
     };
     const etapes = etapesLisibles(r?.etapes);
-    const membres = state.members.map((m) => {
-      const k = nut ? Math.round(nut.n.kcal * memberFactor(m)) : null;
-      return `<div class="cmc-membre"><span class="grow"><b>${esc(m.nom)}</b> <span class="muted small">· ${esc(fmtPortions(memberFactor(m)))}${k != null ? ` · ${k} kcal` : ''}</span></span>
-        <button class="btn small" data-x="mange" data-m="${esc(m.id)}">J'ai mangé ça</button></div>`;
-    }).join('');
     $('[data-cmc-recette]', el).innerHTML = `
       <div class="sheet-head"><button class="icon-btn" data-act="close-sheet" aria-label="Retour">${ICON.back}</button><h2>${esc(titre)}</h2></div>
       ${img ? `<img class="detail-cover" src="${esc(img)}" alt="">` : ''}
       <div class="meta cmc-recette-meta">${r?.duree_min ? `<span>${ICON.clock} ${r.duree_min} min</span>` : ''}${r?.preparation_min ? `<span>Prépa ${r.preparation_min} min</span>` : ''}${p ? `<span>${esc(fmtDay(isoToDate(p.date)))}</span>` : ''}</div>
       <div class="cmc-portions"><span class="grow"><b>${fmtNum(portions)}</b> ${esc(r?.unite_portion || 'portions')}</span>
         <button class="icon-btn" data-x="moins" aria-label="Une portion de moins">−</button><button class="icon-btn" data-x="plus" aria-label="Une portion de plus">${ICON.plus}</button></div>
-      <h3>Pour chacun</h3>
-      ${nut ? `<p class="muted small">${Math.round(nut.n.kcal)} kcal par portion standard (adulte à ${REF_KCAL} kcal/jour) · ${nut.source === 'ciqual' ? `calculé avec la table Ciqual${nut.manquants ? ` (${nut.manquants} ingrédient${nut.manquants > 1 ? 's' : ''} non reconnu${nut.manquants > 1 ? 's' : ''})` : ''}` : 'valeur donnée par Monsieur Cuisine'}.</p>` : '<p class="muted small">Calories indisponibles pour cette recette.</p>'}
-      ${state.members.length ? `<div class="cmc-membres">${membres}</div>` : ''}
       <h3>Ingrédients</h3>
       ${ing.lignes.length ? [...groupes.entries()].map(([g, l]) => `${g ? `<div class="cmc-groupe">${esc(majuscule(g.toLowerCase()))}</div>` : ''}<ul class="cmc-ings">${l.map(ligneIng).join('')}</ul>`).join('')
         : '<p class="muted small">Monsieur Cuisine n\'a pas transmis les ingrédients de cette recette.</p>'}
@@ -875,11 +771,6 @@ function ouvrirRecette(id) {
     if (!b) return;
     if (b.dataset.x === 'moins') { portions = Math.max(1, portions - 1); dessiner(); }
     if (b.dataset.x === 'plus') { portions = Math.min(30, portions + 1); dessiner(); }
-    if (b.dataset.x === 'mange') {
-      const nut = nutritionRecette(r);
-      if (!nut) { toast('Calories indisponibles : ajoute ce repas au journal à la main'); return; }
-      quantitySheet({ label: titre, per100: nut.n, source: 'recette', ref: `mc:${r?.mc_id || p?.recette_mc_id || id}`, portions: true, memberId: b.dataset.m, slot: defaultSlot() });
-    }
   });
 }
 
@@ -899,8 +790,7 @@ function ligneArticle(a) {
 }
 const blocRayon = (r) => `<section class="cmc-rayon"><h3 class="cmc-rayon-titre"><span class="grow">${esc(r.nom)}</span><span class="cmc-compte">${r.restants ? `${r.restants} à prendre` : 'fait'}</span></h3>
   ${r.articles.map(ligneArticle).join('')}</section>`;
-function renduCourses(renduMiam) {
-  if (!actif()) return renduMiam();
+function renduCourses() {
   // Appli restée ouverte au passage du dimanche 18 h : vidage puis nouvel affichage.
   if (vidage.vide_le && !vidageEnCours && vidageDu(new Date(), vidage.vide_le)) viderListe({ auto: true }).then(() => { if (state.tab === 'courses') render(); }).catch((e) => console.warn('vidage des courses', e));
   const l = listeActuelle();
@@ -999,7 +889,6 @@ function modifierArticle(cle) {
 // Actions
 // ---------------------------------------------------------------------------
 const actions = {
-  'cmc-source': (b) => { store.set('cmc:source', b.dataset.v); render(); },
   'cmc-recette': (b) => ouvrirRecette(b.dataset.id),
   'cmc-synchro': async (b) => {
     if (!navigator.onLine) { toast('Hors ligne : synchronisation impossible'); return; }
@@ -1021,7 +910,7 @@ const actions = {
     navigator.vibrate?.(8);
     try {
       await ecrireModif(cle, { coche: oui, coche_le: oui ? new Date().toISOString() : null, coche_par: oui ? me() : null });
-      // Les ajouts à la main gardent aussi leur coche (écran Miam sans liaison).
+      // Les ajouts à la main gardent aussi leur coche dans courses_ajouts.
       const a = trouverArticle(listeActuelle(), cle);
       for (const id of a?.ajoutIds || []) { const x = ajouts.find((y) => y.id === id); if (x) { x.checked = oui; Sync.upsert(T.extras, x).catch(() => {}); } }
     } catch (e) { if (modifsDispo) fail(e); }
@@ -1084,24 +973,14 @@ document.addEventListener('submit', async (e) => {
     $('[data-form="cmc-ajout"] [name="xname"]')?.focus();
   } catch (err) { fail(err); }
 });
-document.addEventListener('change', (e) => {
-  if (!e.target?.matches?.('[data-cmc-batch]')) return;
-  Modules.masquer('batch', !e.target.checked);
-  store.set('cmc:batch-auto', true);
-  render();
-});
-
 // ---------------------------------------------------------------------------
-// Enregistrement : les écrans Repas et Courses du cœur sont habillés quand la liaison est active.
+// Enregistrement : ce module dessine les écrans Repas et Courses déclarés par le cœur.
 // ---------------------------------------------------------------------------
-function habiller(id, rendu) {
+function habiller(id, rendu, resume) {
   const m = Modules.get(id);
   if (!m || m.cuisineMc) return;
-  const renduMiam = m.rendu;
-  m.rendu = () => rendu(renduMiam);
-  // Tuile de l'Accueil : celle de Monsieur Cuisine quand la liaison est active, sinon celle du cœur.
-  const resumeMiam = m.resume;
-  if (resumeMiam) m.resume = () => (actif() ? resumeCoursesMc() : resumeMiam());
+  m.rendu = rendu;
+  if (resume) m.resume = resume;
   Object.defineProperty(m, 'cuisineMc', { value: true });
 }
 function resumeCoursesMc() {
@@ -1111,7 +990,7 @@ function resumeCoursesMc() {
     detail: reste ? (l.coches ? `${l.coches} déjà dans le caddie` : 'à acheter') : 'Rien à acheter', act: 'tab', data: { tab: 'courses' } };
 }
 habiller('planning', renduRepas);
-habiller('courses', renduCourses);
+habiller('courses', renduCourses, resumeCoursesMc);
 
 Modules.register({
   id: 'cuisine-mc',
@@ -1122,7 +1001,6 @@ Modules.register({
   tables: { mc_connexions: 'mc_connexions', mc_planning: 'mc_planning', mc_courses: 'mc_courses', mc_recettes: 'mc_recettes', courses_modifs: 'courses_modifs' },
   charger,
   actions,
-  // Repas Monsieur Cuisine : seulement dans Cuisine (pas dans le fil, l'agenda ni les tuiles de l'accueil).
   ajoutRapide: {
     type: 'article',
     libelle: 'Article',
@@ -1137,13 +1015,13 @@ Modules.register({
     },
     ouvrir(texte) {
       switchTab('courses');
-      setTimeout(() => { const c = $('[data-form="cmc-ajout"] [name="xname"]') || $('[data-form="extra"] [name="xname"]'); if (c) { c.value = texte || ''; c.focus(); } }, 100);
+      setTimeout(() => { const c = $('[data-form="cmc-ajout"] [name="xname"]'); if (c) { c.value = texte || ''; c.focus(); } }, 100);
     },
   },
   expose: {
     RAYONS, rayonDe, rayonMc, lireNombre, decouperQuantite, uniteBase, formatQuantite, formatQuantites, uniteLisible, nettoyerNom, cleArticle, estMateriel,
     vidageDu, dernierDimanche18, masquesRestants, repasAEnvoyer,
-    analyserLigne, construireListe, produitDe, quantitesProduit, formatProduit, cocheActive, texteListe, ingredientsRecette, etapesLisibles, versIngredientCoeur, nutrimentsMc, repasDeLaSemaine, prochainRepas, ilYa, etatLiaison,
+    analyserLigne, construireListe, produitDe, quantitesProduit, formatProduit, cocheActive, texteListe, ingredientsRecette, etapesLisibles, repasDeLaSemaine, prochainRepas, ilYa, etatLiaison,
     // Pour les tests de bout en bout : simule un changement reçu en direct d'un autre téléphone.
     recevoir,
   },

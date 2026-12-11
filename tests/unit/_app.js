@@ -18,12 +18,7 @@ const el = () => ({
 });
 const storage = new Map();
 const localStorage = { getItem: (k) => (storage.has(k) ? storage.get(k) : null), setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k), clear: () => storage.clear(), key: (i) => [...storage.keys()][i], get length() { return storage.size; } };
-const FILES = ['aliments.json', 'plats.json'];
-const fetch = async (url) => {
-  const name = String(url).split('?')[0];
-  if (FILES.includes(name)) return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(ROOT, name), 'utf8')) };
-  throw new Error(`réseau désactivé dans les tests unitaires : ${url}`);
-};
+const fetch = async (url) => { throw new Error(`réseau désactivé dans les tests unitaires : ${url}`); };
 const db = { auth: { onAuthStateChange: noop, signInWithPassword: async () => ({}) }, from: () => { throw new Error('base de données indisponible dans les tests unitaires'); }, functions: { invoke: async () => ({}) }, rpc: async () => ({}), storage: {} };
 const document = { ...el(), body: el(), documentElement: el(), head: el(), title: '', hidden: false, visibilityState: 'visible', createElement: el };
 const sandbox = {
@@ -35,16 +30,18 @@ const sandbox = {
 sandbox.window = sandbox; sandbox.self = sandbox; sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
-const NAMES = ['state', 'CQ', 'PL', 'needs', 'kcalNeed', 'bmrOf', 'ageOf', 'computedKcal', 'expense', 'waterGoal', 'waterTotal', 'waterDay', 'fmtL', 'dayCriteria', 'matchScore', 'nutriScore', 'computeScore', 'scoreLevel', 'offPer100', 'parseIngredientLine', 'ingGrams', 'guessAisle', 'recipeNutrition', 'recipeNutriScore', 'portionN', 'lateAfter', 'plusMin', 'periodOf', 'scaleN', 'addN', 'zeroN', 'memberDay', 'buildShopping', 'computeBatch', 'MET', 'MET_CATS', 'PLAT_CATS', 'isoDate', 'addDays', 'mondayOf', 'isoToDate', 'blankRecipe', 'detectAction', 'fmtNum', 'NUTRI_KEYS', 'REF_KCAL', 'ACTIVITY', 'OBJECTIF', 'SLOTS', 'SLOT_TIME', 'WATER_POINTS', 'store', 'Queue', 'APP_VERSION', 'companionOf', 'mealServings', 'restesFor', 'dayIndex', 'FRIANDISES', 'ACCESSOIRES', 'FONDS', 'parseMeal', 'weightTrend', 'weightAdvice', 'nlpFind',
-  'genSeance', 'genCourse', 'planWeek', 'checkinDecision', 'replanAfterMiss', 'formeCharge', 'formeVolumes', 'formeRecords', 'formeKcal', 'formeBonus', 'activeBonus', 'formeSteps', 'formeSeanceSecondes', 'formeSwap', 'formeProgression', 'formeIntensite', 'formeZonesFC', 'formeMeteoAlerte', 'formeDepart', 'formePool', 'formeExo', 'Forme', 'FORME_EXOS', 'FORME_PICTOS', 'FORME_COURSE',
-  'Modules', 'ONGLETS', 'Nav', 'Sync', 'Accueil', 'Agenda', 'AjoutRapide', 'analysePhrase', 'analyseArticles', 'sansAccents', 'ACTIONS', 'T', 'PanierU', 'PanierEV', 'choixPoidsEauVive', 'slugMagasin', 'nomMagasin'];
+const NAMES = ['state', 'ageOf', 'guessAisle', 'isoDate', 'addDays', 'mondayOf', 'isoToDate', 'fmtNum', 'store', 'Queue', 'APP_VERSION', 'genSeance',
+  'genCourse', 'planWeek', 'checkinDecision', 'replanAfterMiss', 'formeCharge', 'formeVolumes', 'formeRecords', 'formeKcal', 'formeSteps',
+  'formeSeanceSecondes', 'formeSwap', 'formeProgression', 'formeIntensite', 'formeZonesFC', 'formeMeteoAlerte', 'formeDepart', 'formePool',
+  'formeExo', 'Forme', 'FORME_EXOS', 'FORME_PICTOS', 'FORME_COURSE', 'Modules', 'ONGLETS', 'Nav', 'Sync', 'Accueil', 'Agenda', 'AjoutRapide',
+  'analysePhrase', 'analyseArticles', 'sansAccents', 'ACTIONS', 'T', 'PanierU', 'PanierEV', 'choixPoidsEauVive', 'slugMagasin', 'nomMagasin'];
 vm.runInContext(`${scripts.join('\n')}\n;globalThis.__app = { ${NAMES.join(', ')} };`, sandbox, { filename: 'index.html(script)' });
 const app = sandbox.__app;
 // Fonctions pures exposées par chaque module de src/js/modules/ (champ expose) : app.modules.<id>.
 app.modules = app.Modules.exposes();
 
-// Tables chargées une fois pour toute la session de tests.
-app.ready = (async () => { await app.CQ.load(); await app.PL.load(); return app; })();
+// Compatibilité : les tests attendent app.ready avant de commencer.
+app.ready = Promise.resolve(app);
 
 // Profils types réutilisés par les tests.
 app.profiles = {

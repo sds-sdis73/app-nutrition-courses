@@ -106,7 +106,7 @@ describe('cuisine-mc : construction de la liste', () => {
     { nom: 'Gousses d\'ail', quantite: '2', source: 'mc', recette: 'Keftas' },
     { nom: 'ail', quantite: '1', unite: 'gousse', source: 'mc', recette: 'Soupe' },
     { nom: 'Lait', quantite: '20', unite: 'cl', source: 'mc' },
-    { nom: 'lait', quantite: '250', unite: 'ml', source: 'miam', recette: 'Purée' },
+    { nom: 'lait', quantite: '250', unite: 'ml', source: 'repas', recette: 'Purée' },
     { nom: 'Carottes', quantite: '1', unite: 'kg', source: 'mc' },
     { nom: 'carotte', quantite: '300', unite: 'g', source: 'mc' },
     { nom: 'carotte', quantite: '2', source: 'mc' },
@@ -220,8 +220,7 @@ describe('cuisine-mc : un produit, une ligne (vraie liste Monsieur Cuisine)', ()
   });
 });
 
-describe('cuisine-mc : recettes et nutrition', () => {
-  before(() => app.ready);
+describe('cuisine-mc : recettes', () => {
   const courses = [
     { nom: 'Poireaux', quantite: '500', unite: 'g', recette: 'Quiche aux poireaux' },
     { nom: 'Crème fraîche', quantite: '20', unite: 'cl', recette: 'Quiche aux poireaux' },
@@ -240,27 +239,6 @@ describe('cuisine-mc : recettes et nutrition', () => {
     const e = m.etapesLisibles([{ titre: 'Hacher', texte: 'Hacher le persil 5 s.' }, { titre: 'Mode', texte: null }, { titre: 'Mettre le beurre dans le bol', texte: '' }, { titre: 'x', texte: 'Hacher le persil 5 s.' }]);
     assert.deepEqual(plain(e), ['Hacher le persil 5 s.', 'Mettre le beurre dans le bol']);
     assert.deepEqual(plain(m.etapesLisibles(null)), []);
-  });
-  test('ingrédient converti pour la table Ciqual', () => {
-    assert.deepEqual(plain(m.versIngredientCoeur({ nom: 'Lait', quantite: '20', unite: 'cl' })), { name: 'Lait', qty: '200', unit: 'ml' });
-    assert.deepEqual(plain(m.versIngredientCoeur({ nom: 'sel', quantite: '1 ½', unite: 'c.c.' })), { name: 'Sel', qty: '1.5', unit: 'c. à c.' });
-    assert.deepEqual(plain(m.versIngredientCoeur({ nom: 'Œuf (calibre M)', quantite: '2' })), { name: 'Œufs', qty: '2', unit: 'pièce' });
-    assert.deepEqual(plain(m.versIngredientCoeur({ nom: 'brins de persil', quantite: '10' })), { name: 'Persil', qty: '10', unit: 'g' });
-  });
-  test('valeurs de Monsieur Cuisine en secours', () => {
-    const n = m.nutrimentsMc([{ name: 'Calories', unit: 'kcal', amount: 440 }, { name: 'Carbohydrate', amount: 15 }, { name: 'Fat', amount: 31 }, { name: 'Protein', amount: 25 }]);
-    assert.equal(n.kcal, 440);
-    assert.equal(n.gluc, 15);
-    assert.equal(n.lip, 31);
-    assert.equal(n.prot, 25);
-    assert.equal(m.nutrimentsMc(null), null);
-    assert.equal(m.nutrimentsMc([{ name: 'Protein', amount: 3 }]), null);
-  });
-  test('calcul Ciqual d\'une recette Monsieur Cuisine avec le cœur (recipeNutrition)', () => {
-    const lignes = m.ingredientsRecette({ titre: 'Quiche aux poireaux' }, courses).lignes;
-    const rn = app.recipeNutrition({ ingredients: lignes.map(m.versIngredientCoeur), servings: 4 });
-    assert.equal(rn.missing, 0);
-    assert.ok(rn.perPortion.kcal > 80 && rn.perPortion.kcal < 300, String(rn.perPortion.kcal));
   });
 });
 

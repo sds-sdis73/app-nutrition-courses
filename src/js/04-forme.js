@@ -388,13 +388,6 @@ function formeKcal(s, poids, pr) {
   if (s.type === 'course' && s.distance_m && s.duree_min) { const kmh = s.distance_m / 1000 / (s.duree_min / 60); met = clampF(kmh * 1.0 + (s.dplus_m || 0) / Math.max(1, s.distance_m) * 60, 6, 14); f = s.fc_moy ? f : 1; }
   return Math.round(met * (Number(poids) || 70) * ((s.duree_min || 0) / 60) * f);
 }
-// Bonus de budget calorique : part des kcal actives faites rendue au besoin du jour, selon l'objectif.
-const FORME_BUDGET = { perte: 0.5, maintien: 1, prise: 1 };
-function formeBonus(kcalActives, objectif, regle) {
-  const r = { ...FORME_BUDGET, ...(regle || {}) };
-  const f = Number(r[objectif] ?? 1);
-  return Math.round((Number(kcalActives) || 0) * clampF(f, 0, 1.5));
-}
 // Météo (Open-Meteo, horaire) : alerte pluie forte, orage ou chaleur sur un créneau.
 function formeMeteoAlerte(h, iso, heure) {
   if (!h?.time) return null;
@@ -433,7 +426,7 @@ function formeSteps(s) {
 }
 
 // ---------------------------------------------------------------------------
-// Données : chargement par compte, enregistrement hors ligne (file d'attente), miroir dans « activites »
+// Données : chargement par compte, enregistrement hors ligne (file d'attente)
 // ---------------------------------------------------------------------------
 const FORME_AMBIANCES = [['topo', 'Carte au 25 000'], ['lauze', 'Granite et lauze'], ['alti', 'Altimètre']];
 const FORME_AMB_DEFAULT = 'topo';
@@ -509,37 +502,10 @@ const Forme = {
     } catch (e) { if (!isNetworkError(e)) throw e; Queue.push({ type: 'forme-del', table: this.TABLES[k], id }); }
     this.cache();
   },
-  poids() { const m = this.member(); const p = (state.pesees || []).filter((x) => x.member_id === m?.id).sort((a, b) => b.date.localeCompare(a.date))[0]; return Number(p?.poids_kg) || Number(m?.poids_kg) || 70; },
+  poids() { const m = this.member(); const p = (state.forme.mens || []).filter((x) => Number(x.poids_kg)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]; return Number(p?.poids_kg) || Number(m?.poids_kg) || 70; },
   kcal(s) { const p = s.prevu || {}; return formeKcal({ ...s, sous: p.sous || s.type, format: p.format, intensite: p.intensite }, this.poids(), state.forme.profil); },
   titre: (s) => s.prevu?.titre || FORME_COURSE[s.prevu?.sous]?.label || FORME_COURSE[s.type]?.label || 'Séance',
-  // Chaque séance du module a sa ligne dans « activites » (source 'forme') : fil du jour, bilan, dépense, budget calorique.
-  async syncAct(s) {
-    const m = this.member();
-    const ref = `forme:${s.id}`;
-    state.activites = state.activites.filter((a) => !(a.source === 'forme' && a.ref === ref && (s.statut === 'rate' || a.date !== s.date)));
-    try {
-      if (navigator.onLine) {
-        let q = db.from(T.activites).delete().eq('member_id', m.id).eq('source', 'forme').eq('ref', ref);
-        if (s.statut !== 'rate') q = q.neq('date', s.date);
-        const { error } = await q;
-        if (error) throw error;
-      } else if (s.statut === 'rate') Queue.push({ type: 'act-del', member_id: m.id, ref });
-    } catch (e) { console.warn('activités forme', e); }
-    if (s.statut === 'rate') return;
-    const row = { ...own(), member_id: m.id, date: s.date, heure: s.heure || '18:00', statut: s.statut === 'fait' ? 'fait' : 'prevu', source: 'forme', kind: 'seance', ref, label: this.titre(s),
-      kcal: Math.round(s.kcal ?? this.kcal(s)), minutes: s.duree_min || null, distance_m: s.distance_m || null, raw: { type: s.type, sous: s.prevu?.sous || null, dplus: s.dplus_m || 0 } };
-    try {
-      if (!navigator.onLine) throw new Error('Failed to fetch');
-      const { data, error } = await db.from(T.activites).upsert(row, { onConflict: 'member_id,date,source,ref' }).select().single();
-      if (error) throw error;
-      state.activites = [...state.activites.filter((a) => !(a.source === 'forme' && a.ref === ref)), data];
-    } catch (e) {
-      if (!isNetworkError(e)) { console.warn('activités forme', e); return; }
-      Queue.push({ type: 'act', row });
-      state.activites = [...state.activites.filter((a) => !(a.source === 'forme' && a.ref === ref)), { ...row, id: `local:${uid()}` }];
-    }
-  },
-  async saveSeance(row) { const s = await this.put('seances', row); await this.syncAct(s); return s; },
+  async saveSeance(row) { return this.put('seances', row); },
   semaine: (iso) => state.forme.semaines.find((w) => w.lundi === iso) || null,
   weekSeances(lundi) { const a = isoDate(lundi), b = isoDate(addDays(lundi, 6)); return state.forme.seances.filter((s) => s.date >= a && s.date <= b); },
   prefs() { return state.forme.profil?.prefs || {}; },
@@ -578,18 +544,15 @@ const Forme = {
     }
     return plan;
   },
-  // Récompenses en coquillages et records après une séance faite.
+  // Records et semaine tenue après une séance faite.
   async reward(s, before) {
-    const m = this.member();
-    const n = state.forme.seances.filter((x) => x.statut === 'fait' && x.date === s.date).length;
-    if (s.date === isoDate(new Date())) { Pet.play('sport'); if (n <= 2) await Rewards.earn(m, `forme-seance:${n}`, 8); }
     const r = formeRecords(state.forme.seances);
     const msgs = [];
-    if (s.type === 'course' && before.distance && r.distance?.id === s.id && s.distance_m > (before.distance.distance_m || 0)) { msgs.push(`Record de distance : ${fmtNum(s.distance_m / 1000)} km !`); await Rewards.earn(m, 'forme-record:distance', 10); }
-    if (s.type === 'course' && before.dplus && r.dplus?.id === s.id && s.dplus_m > (before.dplus.dplus_m || 0)) { msgs.push(`Record de dénivelé : ${s.dplus_m} m !`); await Rewards.earn(m, 'forme-record:dplus', 10); }
+    if (s.type === 'course' && before.distance && r.distance?.id === s.id && s.distance_m > (before.distance.distance_m || 0)) { msgs.push(`Record de distance : ${fmtNum(s.distance_m / 1000)} km !`); }
+    if (s.type === 'course' && before.dplus && r.dplus?.id === s.id && s.dplus_m > (before.dplus.dplus_m || 0)) { msgs.push(`Record de dénivelé : ${s.dplus_m} m !`); }
     const lundi = mondayOf(isoToDate(s.date));
     const plan = this.weekSeances(lundi).filter((x) => x.prevu?.plan);
-    if (plan.length && plan.every((x) => x.statut === 'fait')) { msgs.push('Semaine tenue en entier, bravo !'); await Rewards.earn(m, 'forme-semaine', 15, isoDate(lundi)); }
+    if (plan.length && plan.every((x) => x.statut === 'fait')) { msgs.push('Semaine tenue en entier, bravo !'); }
     return msgs;
   },
   async meteo() {
@@ -607,16 +570,6 @@ const Forme = {
     } catch { return c?.h || null; }
   },
 };
-// Bonus de budget calorique du jour (utilisé par needs()) : seulement les activités faites.
-function activeBonus(m, date = new Date()) {
-  if (!m || !state?.activites) return 0;
-  const iso = isoDate(date);
-  const kcal = state.activites.filter((a) => a.member_id === m.id && a.date === iso && a.kind === 'seance' && a.statut === 'fait').reduce((t, a) => t + (Number(a.kcal) || 0), 0);
-  if (!kcal) return 0;
-  const pr = state.forme?.profil && state.forme.profil.member_id === m.id ? state.forme.profil : null;
-  if (pr?.prefs?.budget === false) return 0;
-  return formeBonus(kcal, m.objectif || 'maintien', pr?.regle_budget);
-}
 
 // ---------------------------------------------------------------------------
 // Interface
@@ -665,13 +618,12 @@ function fHero() {
   const dplus = run.reduce((t, s) => t + (s.dplus_m || s.prevu?.dplus_m || 0), 0);
   const done = ss.filter((s) => s.statut === 'fait').length;
   const obj = F.objectifs.find((o) => o.date >= isoDate(new Date()));
-  const c = companionOf(Forme.member());
   return `<div class="f-hero">
     <div class="grow"><small>${w?.cycle_semaine ? `Cycle · semaine ${w.cycle_semaine}/4${w.cycle_semaine === 4 ? ' (allégée)' : ''}` : 'Ma forme'}${w?.plan?.taper ? ' · affûtage' : ''}</small>
     <h2>Semaine du ${lundi.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</h2>
     <p>${ss.length ? `${done}/${ss.length} séance${ss.length > 1 ? 's' : ''} · ${formeFmtMin(min)} de course${dplus ? ` · D+\u00a0${dplus}\u00a0m` : ''}` : 'Pas encore de plan cette semaine'}</p>
     ${obj ? `<p class="f-obj">🏁 ${esc(obj.nom)} dans ${Math.max(0, Math.round((isoToDate(obj.date) - new Date()) / 864e5))} j</p>` : ''}</div>
-    ${c ? `<div class="f-hero-pet">${companionSvg(c, done ? 'sportif' : 'content', 74)}</div>` : ''}</div>
+    </div>
     <div class="seg f-seg">${[['semaine', 'Semaine'], ['seance', 'Séance'], ['suivi', 'Suivi'], ['reglages', 'Réglages']].map(([k, l]) => `<button data-act="forme-view" data-v="${k}" aria-pressed="${F.view === k}">${l}</button>`).join('')}</div>`;
 }
 function renderForme() {
@@ -724,11 +676,10 @@ async function fSubmitQ(f) {
   F.q.data = { ...F.q.data, ...fReadQ(f) };
   if (F.q.step < 2) { F.q.step++; render(); return; }
   const d = F.q.data;
-  const first = !F.profil;
   await Forme.put('profil', { ...(F.profil || {}), niveau: d.niveau, objectif_forme: d.objectif_forme, terrain: d.terrain, montre: d.montre,
     depart: { course: Number(d.course) || 0, renfo: Number(d.renfo) || 0, longue_km: Number(d.longue_km) || null },
     genes: { zones: Object.fromEntries((d.genes || []).map((g) => [g, true])), texte: d.genes_txt || '' }, questionnaire_fait_le: isoDate(new Date()),
-    modes_intensite: F.profil?.modes_intensite || ['rpe'], regle_budget: F.profil?.regle_budget || FORME_BUDGET, prefs: { bips: true, vibration: true, wakelock: true, ambiance: FORME_AMB_DEFAULT, ...(F.profil?.prefs || {}) } });
+    modes_intensite: F.profil?.modes_intensite || ['rpe'], prefs: { bips: true, vibration: true, wakelock: true, ambiance: FORME_AMB_DEFAULT, ...(F.profil?.prefs || {}) } });
   if (!F.lieux.length) {
     await Forme.put('lieux', { nom: 'Maison', materiel: d.materiel || [], ordre: 0 });
     await Forme.put('lieux', { nom: 'Extérieur', materiel: [], ordre: 1 });
@@ -736,7 +687,6 @@ async function fSubmitQ(f) {
   } else if (d.materiel) { const maison = F.lieux.find((l) => l.nom === 'Maison'); if (maison) await Forme.put('lieux', { ...maison, materiel: d.materiel }); }
   F.q = { step: 0, data: {} };
   F.view = 'semaine';
-  if (first) Rewards.earn(Forme.member(), 'forme-bienvenue', 10, '2000-01-01');
   toast('Profil enregistré. Saisis tes disponibilités pour ta première semaine !');
   render();
 }
@@ -1022,7 +972,6 @@ function fCheckinSheet(id) {
     }
     try {
       const saved = await Forme.saveSeance(row);
-      Rewards.earn(Forme.member(), 'forme-checkin', 2);
       closeSheet();
       fStartSeance(saved);
     } catch (err) { fail(err); }
@@ -1047,14 +996,12 @@ function fStartSeance(s) {
 }
 
 // --- Lecteur de séance : minuteur guidé, bips, saisie des séries, compagnon ---
-const FORME_ENCOURAGE = ['Tu gères ! On respire et on continue.', 'Chaque répétition compte.', 'Regarde-toi aller !', 'Garde une belle posture, c\'est parfait.', 'Encore un peu, je suis avec toi !', 'Souffle, relâche les épaules, c\'est reparti.', 'Le plus dur, c\'est de commencer : c\'est fait !'];
 async function fPlayer(d) {
   const F = state.forme;
   const pf = Forme.prefs();
   const steps = formeSteps(d);
   if (!steps.length) { toast('Séance vide'); return; }
   const persos = Forme.persoExos();
-  const c = companionOf(Forme.member());
   let i = 0, remaining = steps[0].s || 0, paused = false, timer = null, lock = null, rounds = 0, ctx = null;
   const started = Date.now();
   const log = {};
@@ -1071,7 +1018,6 @@ async function fPlayer(d) {
   const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
   const stop = () => { clearInterval(timer); timer = null; };
   const close = () => { stop(); try { lock?.release(); } catch { /* déjà libéré */ } try { ctx?.close(); } catch { /* fermé */ } el.remove(); };
-  const say = () => FORME_ENCOURAGE[Math.floor((Date.now() - started) / 20000) % FORME_ENCOURAGE.length];
   const go = (n) => { i = n; if (i >= steps.length) return end(); remaining = steps[i].s || 0; beep(i % 2 ? 660 : 990, 0.18); buzz(120); draw(); };
   const tick = () => {
     if (paused) return;
@@ -1105,7 +1051,6 @@ async function fPlayer(d) {
     el.innerHTML = `<div class="f-p-top"><button class="icon-btn" data-p="close" aria-label="Quitter la séance">${ICON.close}</button><span class="grow">${esc(st.bloc || d.titre || '')}</span><span class="muted">${i + 1}/${steps.length}</span></div>
       <div class="progress"><i style="width:${((i + 1) / steps.length) * 100}%"></i></div>
       <div class="f-p-mid">${mid}</div>
-      ${c ? `<div class="f-p-pet">${companionSvg(c, 'sportif', 64)}<span class="bubble">${esc(say())}</span></div>` : ''}
       <div class="f-p-nav"><button class="btn" data-p="prev" ${i === 0 ? 'disabled' : ''}>${ICON.back}</button><button class="btn" data-p="pause">${paused ? `${ICON.play} Reprendre` : '⏸ Pause'}</button><button class="btn" data-p="next">${ICON.next}</button></div>`;
     $$('.fpicto', el).forEach((p) => p.classList.toggle('paused', paused));
   };
@@ -1114,7 +1059,7 @@ async function fPlayer(d) {
     const dur = Math.max(1, Math.round((Date.now() - started) / 60000));
     const isRun = d.type === 'course' || d.type === 'cardio';
     el.innerHTML = `<div class="f-p-top"><span class="grow"><b>Séance terminée !</b></span></div><div class="f-p-end">
-      ${c ? companionSvg(c, 'ravi', 120) : '<div style="font-size:64px">🎉</div>'}<h2>Bravo !</h2>
+      <div style="font-size:64px">🎉</div><h2>Bravo !</h2>
       <form class="stack" data-x="end">${fField('Durée réelle (min)', fNum('duree', dur, 'min="1" max="600"'))}
       ${isRun ? `<div class="grid2">${fField('Distance (km)', fNum('km', '', 'step="0.01" min="0"'))}${fField('D+ (m)', fNum('dplus', d.dplus_m || '', 'min="0"'))}</div>${fField('FC moyenne', fNum('fc', '', 'min="40" max="230"'))}` : ''}
       ${fField('Ressenti (RPE) : <b data-x="rpev">6</b>/10', '<input type="range" name="rpe" min="1" max="10" value="6" class="f-range">')}
@@ -1185,7 +1130,6 @@ function fViewSuivi() {
   const rec = formeRecords(F.seances);
   const persos = Forme.persoExos();
   const topCharges = Object.entries(rec.charges).slice(0, 4).map(([id, v]) => `<li>${esc(formeExo(id, persos)?.nom || id)} : <b>${fmtNum(v.charge)} kg</b></li>`).join('');
-  const m = Forme.member();
   const mens = F.mens.slice(-1)[0];
   const MK = [['tour_taille_cm', 'Taille', 'cm'], ['tour_hanches_cm', 'Hanches', 'cm'], ['tour_cuisse_cm', 'Cuisse', 'cm'], ['tour_bras_cm', 'Bras', 'cm'], ['masse_grasse_pct', 'Masse grasse', '%'], ['masse_musculaire_kg', 'Muscle', 'kg']];
   const first = F.mens[0];
@@ -1193,7 +1137,6 @@ function fViewSuivi() {
     <div class="card f-pad"><h3>Charge d'entraînement</h3>${charge}</div>
     <div class="card f-pad"><h3>Régularité</h3>${cal}<p class="small"><b>${tenues}</b> semaine${tenues > 1 ? 's' : ''} tenue${tenues > 1 ? 's' : ''} sur les 7 dernières · série en cours : <b>${serie}</b></p></div>
     <div class="card f-pad"><h3>Records</h3><ul class="f-rec">${rec.distance ? `<li>Plus longue sortie : <b>${fmtNum(rec.distance.distance_m / 1000)} km</b> (${fDate(rec.distance.date)})</li>` : ''}${rec.dplus?.dplus_m ? `<li>Plus gros D+ : <b>${rec.dplus.dplus_m} m</b> (${fDate(rec.dplus.date)})</li>` : ''}${rec.duree ? `<li>Plus longue durée : <b>${formeFmtMin(rec.duree.duree_min)}</b></li>` : ''}${topCharges}</ul>${!rec.distance && !topCharges ? '<p class="muted small">Tes records apparaîtront après tes premières séances.</p>' : ''}</div>
-    ${state.peseesOk && typeof weightCard === 'function' ? weightCard(m) : ''}
     <div class="card f-pad"><div class="row"><h3 class="grow">Mensurations</h3><button class="btn small" data-act="forme-mens">${ICON.plus} Mesurer</button></div>
       ${mens ? `<div class="f-mens">${MK.filter(([k]) => mens[k] != null).map(([k, l, u]) => { const dlt = first && first !== mens && first[k] != null ? Number(mens[k]) - Number(first[k]) : null; return `<div><small>${l}</small><b>${fmtF(Number(mens[k]))} ${u}</b>${dlt ? `<em class="${dlt < 0 ? 'down' : 'up'}">${dlt > 0 ? '+' : ''}${fmtF(dlt)}</em>` : ''}</div>`; }).join('')}</div><p class="muted small">Dernière mesure le ${fDate(mens.date)}${first !== mens ? ` · écart depuis le ${fDate(first.date)}` : ''}</p>` : '<p class="muted small">Tour de taille, hanches, cuisse, bras, % de masse grasse : tout est facultatif. Une mesure toutes les 2 à 4 semaines suffit.</p>'}</div>`;
 }
@@ -1219,8 +1162,6 @@ function fViewReglages() {
   const pr = F.profil || {};
   const pf = pr.prefs || {};
   const modes = pr.modes_intensite || ['rpe'];
-  const rb = { ...FORME_BUDGET, ...(pr.regle_budget || {}) };
-  const pct = (k) => `<select class="input" name="b_${k}">${[0, 0.25, 0.5, 0.75, 1].map((v) => `<option value="${v}" ${Number(rb[k]) === v ? 'selected' : ''}>${v * 100} %</option>`).join('')}</select>`;
   const persos = Forme.persoExos();
   const nomOf = (id) => formeExo(id, persos)?.nom || id;
   const zf = formeZonesFC(pr);
@@ -1239,14 +1180,11 @@ function fViewReglages() {
       <p class="small"><b>Exclus :</b> ${(pf.exclus || []).map(nomOf).map(esc).join(', ') || '<span class="muted">aucun</span>'}</p>
       ${persos.length ? `<p class="small"><b>Perso :</b> ${persos.map((p) => `<button class="chip" data-act="forme-perso" data-id="${p.row}">${esc(p.nom)}</button>`).join(' ')}</p>` : ''}
       <button class="btn block" data-act="forme-biblio">Parcourir la bibliothèque (${formeLib().length})</button></div>
-    <form class="card f-pad stack" data-form="forme-prefs"><h3>Séances et budget</h3>
+    <form class="card f-pad stack" data-form="forme-prefs"><h3>Séances</h3>
       <label class="check"><input type="checkbox" name="bips" ${pf.bips !== false ? 'checked' : ''}><span>Bips du minuteur</span></label>
       <label class="check"><input type="checkbox" name="vibration" ${pf.vibration !== false ? 'checked' : ''}><span>Vibrations</span></label>
       <label class="check"><input type="checkbox" name="wakelock" ${pf.wakelock !== false ? 'checked' : ''}><span>Garder l'écran allumé pendant la séance</span></label>
       ${fField('Renfo par semaine dans le plan', `<select class="input" name="renfo">${[0, 1, 2].map((n) => `<option ${Number(pf.renfo ?? formeDepart(pr).renfo) === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
-      <label class="check"><input type="checkbox" name="budget" ${pf.budget !== false ? 'checked' : ''}><span><b>Le budget calorique du jour suit mes séances faites</b></span></label>
-      <div class="grid3">${fField('Perte', pct('perte'))}${fField('Maintien', pct('maintien'))}${fField('Prise', pct('prise'))}</div>
-      <p class="muted small">Part des calories de tes séances ajoutée à ton besoin du jour, selon ton objectif (${esc(OBJECTIF[Forme.member()?.objectif]?.label || 'maintien')}). Le conseil de poids (±100 kcal) corrige ensuite sur la durée.</p>
       ${fField('Ambiance du module', fChips('ambiance', Object.fromEntries(FORME_AMBIANCES), pf.ambiance || FORME_AMB_DEFAULT))}
       <button class="btn primary">Enregistrer</button></form>
     <div class="card f-pad"><h3>Météo</h3><p class="muted small">${pf.lat ? `Position : ${esc(pf.ville || `${fmtNum(pf.lat)}, ${fmtNum(pf.lon)}`)}. Les sorties sont signalées en cas d'orage, de pluie forte ou de chaleur.` : 'Indique où tu cours pour être prévenu·e d\'un orage, de pluie forte ou de chaleur.'}</p>
@@ -1305,25 +1243,6 @@ function fObjectifSheet() {
   $('form', el).addEventListener('submit', async (ev) => { ev.preventDefault(); const f = ev.target; try { await Forme.put('objectifs', { nom: f.nom.value.trim(), date: f.date.value, distance_km: f.km.value ? Number(f.km.value) : null, dplus_m: f.dplus.value ? Number(f.dplus.value) : null }); closeSheet(); toast('Course cible ajoutée : le plan en tiendra compte'); render(); } catch (err) { fail(err); } });
 }
 
-// --- Accueil : bloc séance du jour et conseils croisés (appelé par renderToday) ---
-function formeTodayItems(me, today, past) {
-  const F = state.forme;
-  if (!F?.ok || me?.id !== Forme.member()?.id) return [];
-  const items = [];
-  const iso = isoDate(today);
-  const tom = isoDate(addDays(today, 1));
-  const hardTomorrow = F.seances.find((s) => s.date === tom && s.statut === 'prevu' && (formeIsHard(s) || (s.duree_min || 0) >= 75));
-  if (hardTomorrow) items.push({ t: '18:30', kind: 'rappel', state: past('18:30') ? 'done' : 'next', icon: '🍝', title: `Demain : ${esc(Forme.titre(hardTomorrow))}`, side: '', body: '<p class="muted small" style="margin:0">Prévois des féculents ce soir (pâtes, riz, pommes de terre) pour avoir du carburant, et bois bien.</p>' });
-  const renfo = F.seances.find((s) => s.date === iso && s.statut === 'fait' && s.type === 'renfo');
-  if (renfo) items.push({ t: '19:30', kind: 'rappel', state: 'next', icon: '🥚', title: 'Récupération musculaire', side: '', body: '<p class="muted small" style="margin:0">Après ton renfo : une source de protéines au prochain repas (œufs, poisson, légumineuses, laitages).</p>' });
-  return items;
-}
-// Bouton d'une séance Forme dans le fil du jour.
-function formeTodayActions(a) {
-  const id = String(a.ref || '').replace(/^forme:/, '');
-  return a.statut === 'prevu' ? `<button class="btn small primary" data-act="forme-go" data-id="${id}">${ICON.play} Check-in & lancer</button><button class="btn small" data-act="forme-go" data-id="${id}" data-log="1">Saisir</button>` : '';
-}
-
 // ---------------------------------------------------------------------------
 // Actions et formulaires
 // ---------------------------------------------------------------------------
@@ -1369,8 +1288,6 @@ const FORME_ACTIONS = {
     const m = Forme.member();
     try {
       for (const t of Object.values(Forme.TABLES)) { const { error } = await db.from(t).delete().eq('member_id', m.id); if (error) throw error; }
-      await db.from(T.activites).delete().eq('member_id', m.id).eq('source', 'forme');
-      state.activites = state.activites.filter((a) => a.source !== 'forme');
       store.set(Forme.cacheKey(), null);
       state.forme = { ...Forme.blank(), view: 'semaine' };
       toast('Module réinitialisé');
@@ -1409,8 +1326,8 @@ async function formeOnSubmit(e) {
     }
     if (k === 'forme-prefs') {
       const fd = new FormData(f);
-      await Forme.put('profil', { ...F.profil, regle_budget: { perte: Number(f.b_perte.value), maintien: Number(f.b_maintien.value), prise: Number(f.b_prise.value) },
-        prefs: { ...(F.profil.prefs || {}), bips: f.bips.checked, vibration: f.vibration.checked, wakelock: f.wakelock.checked, budget: f.budget.checked, renfo: Number(f.renfo.value), ambiance: fd.get('ambiance') || FORME_AMB_DEFAULT } });
+      await Forme.put('profil', { ...F.profil,
+        prefs: { ...(F.profil.prefs || {}), bips: f.bips.checked, vibration: f.vibration.checked, wakelock: f.wakelock.checked, renfo: Number(f.renfo.value), ambiance: fd.get('ambiance') || FORME_AMB_DEFAULT } });
       store.set('forme:amb', fd.get('ambiance'));
       toast('Réglages enregistrés');
       return render();

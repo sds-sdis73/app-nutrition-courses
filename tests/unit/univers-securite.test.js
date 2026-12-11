@@ -145,8 +145,9 @@ describe('partage du sport', () => {
 
 describe('sauvegarde', () => {
   test('tables : toutes celles du foyer, sans les secrets ni les tables techniques', () => {
-    const t = B.tablesASauvegarder(['recettes', 'agenda_evenements', 'mc_secrets', 'push_abonnements']);
-    for (const x of ['recettes', 'journal', 'forme_seances', 'mc_planning', 'agenda_evenements', 'compte_preferences']) assert.ok(t.includes(x), x);
+    const t = B.tablesASauvegarder(['energie_jours', 'agenda_evenements', 'mc_secrets', 'push_abonnements']);
+    for (const x of ['foyer_membres', 'courses_ajouts', 'forme_seances', 'mc_planning', 'energie_jours', 'agenda_evenements', 'compte_preferences']) assert.ok(t.includes(x), x);
+    for (const x of ['recettes', 'journal', 'planning_repas', 'compagnons']) assert.ok(!t.includes(x), `table retirée : ${x}`);
     for (const x of ['mc_secrets', 'push_abonnements', 'config_app', 'rappels_envoyes']) assert.ok(!t.includes(x), x);
     assert.equal(new Set(t).size, t.length, 'sans doublon');
   });
@@ -156,16 +157,13 @@ describe('sauvegarde', () => {
     assert.deepEqual(plain(B.rappelSauvegarde('2026-11-01T10:00:00', now)), { du: false, jours: 15 });
     assert.deepEqual(plain(B.rappelSauvegarde('2026-10-17T09:00:00', now)), { du: true, jours: 30 });
   });
-  test('fichier : nom daté, résumé, et clés de l\'ancien format pour l\'import', () => {
+  test('fichier : nom daté et résumé', () => {
     const now = new Date('2026-11-16T10:00:00');
     assert.equal(B.nomFichierSauvegarde(now), 'tribu-sauvegarde-2026-11-16.json');
-    const d = B.construireSauvegarde({ tables: { recettes: [{ id: 'r1' }, { id: 'r2' }], reglages: [{ store_name: 'U' }], planning_repas: [{ id: 'p1' }] }, foyer: { id: 'f', nom: 'Maison' }, compte: 'a@b.c', maintenant: now });
+    const d = B.construireSauvegarde({ tables: { courses_ajouts: [{ id: 'a1' }, { id: 'a2' }], reglages: [{ store_name: 'U' }], mc_planning: [{ mc_id: 'p1' }] }, foyer: { id: 'f', nom: 'Maison' }, compte: 'a@b.c', maintenant: now });
     assert.equal(d.format, 'tribu-et-toutous/sauvegarde');
     assert.deepEqual(plain(d.resume), { tables: 3, lignes: 4 });
-    assert.equal(d.recipes.length, 2);
-    assert.equal(d.settings.store_name, 'U');
-    assert.equal(d.meal_plan.length, 1);
-    assert.deepEqual(plain(d.product_links), []);
+    assert.equal(d.tables.reglages[0].store_name, 'U');
   });
 });
 

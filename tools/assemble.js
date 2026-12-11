@@ -11,7 +11,7 @@
                  src/js/90-*.js … 99-*.js (le démarrage, une fois tous les modules
                  enregistrés).
    Le tout est inséré dans src/gabarit.html à la place de __STYLE__ et __SCRIPT__.
-   forme-data.js, plats.json et aliments.json restent des fichiers séparés.
+   forme-data.js reste un fichier séparé.
 
    Usage :  node tools/assemble.js              → écrit index.html
             node tools/assemble.js --verifier   → échoue si index.html n'est pas à jour

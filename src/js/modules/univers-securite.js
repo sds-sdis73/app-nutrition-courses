@@ -533,9 +533,8 @@ function feuilleSeance(id) {
 // ---------------------------------------------------------------------------
 // (4) Sauvegarde : toutes les données du foyer en un fichier JSON, rappel mensuel
 // ---------------------------------------------------------------------------
-const SAUVEGARDE_TABLES = ['foyer_membres', 'foyer_comptes', 'reglages', 'recettes', 'planning_repas', 'courses_coches', 'courses_ajouts', 'historique_scans',
-  'liens_produits', 'placards', 'restes', 'journal', 'aliments_favoris', 'produits_perso', 'activites', 'hydratation', 'compagnons', 'bilans', 'gains', 'pesees',
-  'resume_jour', 'mensurations', 'forme_profil', 'forme_lieux', 'forme_exercices', 'forme_objectifs', 'forme_semaines', 'forme_seances',
+const SAUVEGARDE_TABLES = ['foyer_membres', 'foyer_comptes', 'reglages', 'courses_ajouts', 'liens_produits', 'placards',
+  'mensurations', 'forme_profil', 'forme_lieux', 'forme_exercices', 'forme_objectifs', 'forme_semaines', 'forme_seances',
   'mc_planning', 'mc_courses', 'mc_recettes', 'compte_preferences'];
 // Jamais exportées : secrets (connexion Monsieur Cuisine, abonnements aux notifications) et tables techniques.
 const SAUVEGARDE_EXCLUES = ['mc_secrets', 'push_abonnements', 'rappels_envoyes', 'config_app', 'mc_connexions', 'foyers'];
@@ -554,8 +553,6 @@ function construireSauvegarde({ tables, foyer: f, compte, maintenant = new Date(
   return {
     app: APP_NAME, format: 'tribu-et-toutous/sauvegarde', version: 2, exported_at: maintenant.toISOString(),
     foyer: f, compte, resume: { tables: Object.keys(tables).length, lignes }, tables_absentes: absentes, tables,
-    // Mêmes clés que l'ancien format : le fichier reste importable par « Importer ».
-    settings: tables.reglages?.[0] || null, recipes: tables.recettes || [], meal_plan: tables.planning_repas || [], product_links: tables.liens_produits || [],
   };
 }
 async function lireTable(t) {
@@ -611,13 +608,11 @@ function renduSauvegarde() {
   const { du, jours } = rappelSauvegarde(der);
   const quand = der ? `Dernière sauvegarde le ${new Date(der).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}${jours ? ` (il y a ${jours} jour${jours > 1 ? 's' : ''})` : ''}` : 'Aucune sauvegarde pour l\'instant';
   return `<section class="card us-carte"><div class="us-etat"><span class="us-etat-ico">${ICON.download}</span><div class="grow"><b>Sauvegarde du foyer</b><br><span class="muted small" data-sauvegarde-quand>${esc(quand)}</span></div></div>
-      <p>Un fichier avec toutes les données du foyer : membres, recettes, repas, courses, journal, activités, suivi, Monsieur Cuisine, et ton sport. Range-le en lieu sûr (Fichiers, iCloud Drive…).</p>
+      <p>Un fichier avec toutes les données du foyer : membres, agenda, tâches, listes, courses, énergie, Monsieur Cuisine, et ton sport. Range-le en lieu sûr (Fichiers, iCloud Drive…).</p>
       ${du ? '<p class="small"><b>C\'est le moment de faire la sauvegarde du mois.</b></p>' : ''}
       <div class="us-actions"><button class="btn primary block" data-act="sauvegarde-exporter">${ICON.download} Télécharger la sauvegarde</button></div></section>
     <section class="card us-carte"><h3>Rappel mensuel</h3>
-      <label class="us-interrupteur"><input type="checkbox" data-sauvegarde-rappel ${store.get(cleRappel(), true) ? 'checked' : ''}><span>Me le rappeler sur l'Accueil chaque mois</span></label></section>
-    <section class="card us-carte"><h3>Restaurer</h3><p class="muted small">Réimporte les recettes, le planning et les réglages d'un fichier de sauvegarde.</p>
-      <div class="us-actions"><label class="btn block">${ICON.upload} Importer un fichier<input type="file" accept="application/json" data-import-data hidden></label></div></section>`;
+      <label class="us-interrupteur"><input type="checkbox" data-sauvegarde-rappel ${store.get(cleRappel(), true) ? 'checked' : ''}><span>Me le rappeler sur l'Accueil chaque mois</span></label></section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -700,7 +695,7 @@ Modules.register({
 // Module du fichier (id = nom du fichier) : partage du sport, écran sans segment ouvert par switchTab('univers-securite').
 Modules.register({
   id: 'univers-securite',
-  onglet: 'forme',
+  onglet: 'plus',
   libelle: 'Partage du sport',
   async charger(force, { horsLigne }) { await chargerSport(horsLigne); },
   // Le réglage et les séances partagées à venir.

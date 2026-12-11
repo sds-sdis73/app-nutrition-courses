@@ -11,7 +11,7 @@ const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 // Données saisies sans foyer (anciennes versions de l'appli) : effacées avec le compte.
-const ANCIENNES = ["reglages", "recettes", "planning_repas", "historique_scans", "liens_produits", "courses_coches", "courses_ajouts", "foyer_membres", "journal"];
+const ANCIENNES = ["reglages", "liens_produits", "courses_ajouts", "foyer_membres"];
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
@@ -74,8 +74,6 @@ Deno.serve(async (req) => {
   }
 
   for (const t of ANCIENNES) await admin.from(t).delete().eq("user_id", uid).is("foyer_id", null);
-  // Photos de recettes déposées par le compte : gardées si un foyer continue (ses recettes les affichent), sinon effacées.
-  if (!bilan.foyersGardes) bilan.fichiers += await viderDossier(admin, "photos-recettes", uid);
 
   // Le compte (et, en cascade, ses préférences, notifications, appareils et son rattachement au foyer).
   const { error } = await admin.auth.admin.deleteUser(uid);

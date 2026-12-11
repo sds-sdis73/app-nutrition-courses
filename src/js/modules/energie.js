@@ -87,7 +87,7 @@ async function charger(force, { horsLigne } = {}) {
 async function synchroniser(force) {
   if (enCours) return;
   enCours = true;
-  try { await Foyer.invoke('energie', { action: 'synchro', force }); await charger(true, {}); if (state.tab === 'energie' || state.tab === 'accueil-famille') render(); }
+  try { await Foyer.invoke('energie', { action: 'synchro', force }); await charger(true, {}); if (state.tab === 'energie') render(); }
   catch (e) { if (force) toast(e.message); }
   finally { enCours = false; }
 }
@@ -234,9 +234,9 @@ function detailJour(iso) {
 
 Modules.register({
   id: 'energie',
-  onglet: 'plus',
+  onglet: 'energie',
   segment: 'Énergie',
-  ordre: 8,
+  ordre: 10,
   icone: ICO,
   description: 'Consommation d\'électricité (compteur Linky)',
   libelle: 'Énergie',

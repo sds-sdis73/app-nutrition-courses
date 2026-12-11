@@ -66,7 +66,7 @@ function serve(root, port) {
 
 function runUnit() {
   console.log('\n== Tests unitaires ==');
-  const r = spawnSync(process.execPath, ['--test', ...(grep ? ['--test-name-pattern', grep] : []), path.join(__dirname, 'unit')], { stdio: 'inherit' });
+  const r = spawnSync(process.execPath, ['--test', ...(grep ? ['--test-name-pattern', grep] : []), ...fs.readdirSync(path.join(__dirname, 'unit')).filter((f) => f.endsWith('.test.js')).sort().map((f) => path.join(__dirname, 'unit', f))], { stdio: 'inherit' });
   return r.status === 0;
 }
 
@@ -154,7 +154,7 @@ async function runE2e(env) {
 }
 
 (async () => {
-  const env = H.loadEnv();
+  const env = onlyUnit ? null : H.loadEnv(); // les tests unitaires n'ont pas besoin du compte de test
   const { execFileSync } = require('node:child_process');
   execFileSync(process.execPath, [path.join(H.ROOT, 'tools', 'assemble.js')], { stdio: 'inherit' });
   let ok = true;
