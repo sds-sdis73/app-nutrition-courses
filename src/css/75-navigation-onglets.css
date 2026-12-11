@@ -1,5 +1,5 @@
-/* Navigation à 5 onglets, segments, menu « Plus », bouton « + » et écrans « Bientôt ici » */
-.tabbar { grid-template-columns: repeat(5, 1fr); }
+/* Navigation à 6 onglets, segments, menu « Plus », bouton « + » et écrans « Bientôt ici » */
+.tabbar { grid-template-columns: repeat(6, 1fr); }
 .tabbar button { font-size: 11px; gap: 3px; }
 .tabbar button span { display: block; }
 .segbar {

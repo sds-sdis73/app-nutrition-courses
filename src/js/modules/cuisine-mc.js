@@ -436,6 +436,18 @@ function prochainRepas(liste, maintenant = new Date()) {
   const suivant = tries.find((p) => p.date > iso);
   return suivant ? { repas: suivant, aujourdhui: false } : null;
 }
+// Repas du jour pour l'Accueil : ceux d'aujourd'hui, sinon ceux du prochain jour prévu (null sans liaison).
+function repasDuJour(maintenant = new Date()) {
+  if (!lie() && !planning.length) return null;
+  const iso = isoDate(maintenant);
+  const tries = [...planning].sort(ordreRepas);
+  const date = tries.some((p) => p.date === iso) ? iso : tries.find((p) => p.date > iso)?.date || null;
+  const repas = date ? tries.filter((p) => p.date === date).map((p) => {
+    const r = recettes.get(Number(p.recette_mc_id));
+    return { id: p.mc_id, titre: p.titre || r?.titre || 'Recette', duree: Number(p.duree_min || r?.duree_min) || null, image: imageRepas(p, r) };
+  }) : [];
+  return { aujourdhui: date === iso, date, repas };
+}
 // « il y a 12 min », « il y a 3 h », « hier », « le 3 nov. ».
 function ilYa(date, maintenant = new Date()) {
   if (!date) return 'jamais';
@@ -1021,7 +1033,7 @@ Modules.register({
   expose: {
     RAYONS, rayonDe, rayonMc, lireNombre, decouperQuantite, uniteBase, formatQuantite, formatQuantites, uniteLisible, nettoyerNom, cleArticle, estMateriel,
     vidageDu, dernierDimanche18, masquesRestants, repasAEnvoyer,
-    analyserLigne, construireListe, produitDe, quantitesProduit, formatProduit, cocheActive, texteListe, ingredientsRecette, etapesLisibles, repasDeLaSemaine, prochainRepas, ilYa, etatLiaison,
+    analyserLigne, construireListe, produitDe, quantitesProduit, formatProduit, cocheActive, texteListe, ingredientsRecette, etapesLisibles, repasDeLaSemaine, prochainRepas, repasDuJour, ilYa, etatLiaison,
     // Pour les tests de bout en bout : simule un changement reçu en direct d'un autre téléphone.
     recevoir,
   },

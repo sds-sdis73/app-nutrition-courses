@@ -7,8 +7,8 @@ const state = {
   compte: null,
   comptes: [],
   authMode: 'login',
-  // Une seule fois : l'Accueil s'ouvre désormais sur la journée de la famille (« Aujourd'hui ») et non plus sur « Moi ».
-  tab: store.get('tab', ECRAN_OUVERTURE),
+  // Tribu s'ouvre toujours sur l'Accueil (résumé de la maison), quel que soit le dernier onglet visité.
+  tab: ECRAN_OUVERTURE,
   offline: false,
   push: null,
   settings: { store_name: '', store_slug: '' },

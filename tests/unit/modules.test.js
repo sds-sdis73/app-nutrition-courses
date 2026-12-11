@@ -1,4 +1,4 @@
-// Registre des modules, navigation à 5 onglets, points d'extension (sources, Agenda, bouton « + ») et analyse de phrase.
+// Registre des modules, navigation à 6 onglets, points d'extension (sources, Agenda, bouton « + ») et analyse de phrase.
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const app = require('./_app');
@@ -10,11 +10,12 @@ describe('registre des modules', () => {
   test('tous les modules de src/js/modules/ sont chargés et enregistrés sous leur nom de fichier', () => {
     for (const id of fichiersModules()) assert.ok(app.Modules.get(id), `module ${id} absent du registre`);
   });
-  test('5 onglets, dans l\'ordre Poêle · Énergie · Cuisine · Famille · Plus', () => {
-    assert.deepEqual(plain(app.ONGLETS.map((o) => o.id)), ['poele', 'energie', 'cuisine', 'famille', 'plus']);
+  test('6 onglets, dans l\'ordre Accueil · Poêle · Énergie · Cuisine · Famille · Plus', () => {
+    assert.deepEqual(plain(app.ONGLETS.map((o) => o.id)), ['accueil', 'poele', 'energie', 'cuisine', 'famille', 'plus']);
   });
   test('segments de chaque onglet', () => {
     const seg = (o) => plain(app.Modules.vues(o).map((m) => m.id));
+    assert.deepEqual(seg('accueil'), ['accueil']);
     assert.deepEqual(seg('poele'), ['poele-edilkamin']);
     assert.deepEqual(seg('energie'), ['energie']);
     assert.deepEqual(seg('cuisine'), ['planning', 'courses']);
@@ -24,13 +25,14 @@ describe('registre des modules', () => {
   test('chaque écran a un rendu ou une action d\'ouverture', () => {
     for (const m of app.Modules.liste) assert.ok(m.rendu || m.ouvrir, `${m.id} sans rendu ni ouvrir`);
   });
-  test('résolution d\'un onglet vers un écran ; écran inconnu ou retiré → Poêle', () => {
+  test('résolution d\'un onglet vers un écran ; écran inconnu ou retiré → Accueil', () => {
     assert.equal(app.Nav.resoudre('cuisine'), 'planning');
     assert.equal(app.Nav.resoudre('famille'), 'agenda');
     assert.equal(app.Nav.resoudre('energie'), 'energie');
     assert.equal(app.Nav.resoudre('forme'), 'forme');
     assert.equal(app.Nav.resoudre('plus'), 'plus');
-    for (const ancien of ['aujourdhui', 'suivi', 'recettes', 'scan', 'batch', 'accueil', 'nimporte']) assert.equal(app.Nav.resoudre(ancien), 'poele-edilkamin', ancien);
+    assert.equal(app.Nav.resoudre('accueil'), 'accueil');
+    for (const ancien of ['aujourdhui', 'suivi', 'recettes', 'scan', 'batch', 'accueil-famille', 'nimporte']) assert.equal(app.Nav.resoudre(ancien), 'accueil', ancien);
   });
   test('onglet Poêle : l\'appli du poêle remplace l\'écran d\'attente ; le cadre ne reçoit jamais le code', () => {
     assert.ok(!app.Modules.visible(app.Modules.get('poele')), 'écran d\'attente masqué');

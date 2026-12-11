@@ -1,8 +1,9 @@
 // Module « Poêle » (onglet Poêle) : l'appli du poêle à granulés (Edilkamin), hébergée avec son relais sur Netlify,
 // affichée dans un cadre (iframe). Rien n'est recopié dans Tribu : identifiants Edilkamin, relevés et commandes
 // restent du côté du relais. Voir INTEGRATION-TRIBU.md du projet « Appli Edilkamin ».
-//  - Le code de la maison n'est ni dans Tribu ni dans ce dépôt (public) : l'appli du poêle le demande elle-même
-//    une fois par appareil et le garde. Tribu lui transmet seulement le prénom (journal des actions).
+//  - Le code de la maison n'est jamais dans ce dépôt (public). L'appli du poêle le demande elle-même une fois par
+//    appareil et le garde. S'il a été saisi sur l'Accueil de Tribu, il est gardé sur cet appareil seulement
+//    (localStorage, jamais en base) et transmis au cadre par message, pour ne pas le saisir deux fois.
 //  - Le cadre n'existe que pendant que l'onglet est affiché : l'appli du poêle ne relit l'état (et ne réveille
 //    le poêle) que lorsqu'elle est visible. Un cadre caché resterait « au premier plan » pour elle et réveillerait
 //    le poêle toutes les minutes : il est donc détruit dès qu'on quitte l'onglet.
@@ -15,6 +16,11 @@ let cadre = null;
 let observateur = null;
 
 const actif = () => state.tab === 'poele-edilkamin';
+// Code de la maison, sur cet appareil seulement (saisi depuis la carte Poêle de l'Accueil).
+const CLE_CODE = 'poele:code';
+const codeLocal = () => String(store.get(CLE_CODE, '') || '');
+const retenirCode = (c) => store.set(CLE_CODE, String(c || '').trim());
+const oublierCode = () => { try { localStorage.removeItem(CLE_CODE); } catch { /* stockage indisponible */ } };
 const prenom = () => (memberById(state.compte?.member_id)?.nom || '').trim().slice(0, 30);
 
 // Adresse du cadre : mode intégré (marge du haut réduite) et prénom ; jamais le code.
@@ -84,10 +90,13 @@ function surveiller() {
   window.addEventListener('online', () => { if (actif()) { fermer(); synchroniser(); } });
 }
 
-// L'appli du poêle annonce qu'elle est prête : on lui passe le thème de l'univers choisi.
+// L'appli du poêle annonce qu'elle est prête : on lui passe le thème de l'univers choisi, et le code s'il est
+// connu sur cet appareil (adressé à la seule origine du relais).
 window.addEventListener('message', (ev) => {
   if (ev.origin !== POELE_ORIGINE || !cadre || ev.source !== cadre.contentWindow) return;
-  if (ev.data && ev.data.type === 'poele:pret') cadre.contentWindow.postMessage({ type: 'poele:theme', variables: variablesTheme() }, POELE_ORIGINE);
+  if (!ev.data || ev.data.type !== 'poele:pret') return;
+  cadre.contentWindow.postMessage({ type: 'poele:theme', variables: variablesTheme() }, POELE_ORIGINE);
+  if (codeLocal()) cadre.contentWindow.postMessage({ type: 'poele:acces', code: codeLocal(), qui: prenom() || 'Tribu' }, POELE_ORIGINE);
 });
 
 Modules.register({
@@ -101,5 +110,5 @@ Modules.register({
     setTimeout(synchroniser, 0);
     return '<div class="poele-place" data-poele-place></div>';
   },
-  expose: { POELE_ORIGINE, adresseCadre, variablesTheme },
+  expose: { POELE_ORIGINE, adresseCadre, variablesTheme, codeLocal, retenirCode, oublierCode, prenom },
 });

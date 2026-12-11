@@ -268,6 +268,12 @@ const aujourdhui = () => isoDate(new Date());
 const maintenantIso = () => new Date().toISOString();
 const monMembre = () => state.compte?.member_id || null;
 const nomMembre = (id) => memberById(id)?.nom || '';
+// Pour l'Accueil : tâches non faites dont l'échéance est passée ou aujourd'hui, les plus anciennes d'abord.
+function tachesAFaire(iso = isoDate(new Date())) {
+  return D.taches.filter((t) => !t.fait && t.echeance && t.echeance <= iso)
+    .sort((a, b) => a.echeance.localeCompare(b.echeance) || String(a.heure || '').localeCompare(String(b.heure || '')))
+    .map((t) => ({ id: t.id, titre: t.titre, echeance: t.echeance, heure: t.heure || null, retard: t.echeance < iso, qui: nomMembre(t.responsable) }));
+}
 function nomCompte(userId) {
   if (!userId) return '';
   if (userId === me()) return 'toi';
@@ -1058,5 +1064,5 @@ Modules.register({
     { type: 'taches', libelle: 'Tâches', description: 'Une tâche t\'est confiée, est faite, ou arrive à échéance.' },
     { type: 'liste-depart', libelle: 'Listes de départ', description: 'La veille d\'un départ, ce qui reste à cocher', defaut: false },
   ],
-  expose: { idConfiee, analyseTache, prochaineEcheance, libelleRecurrence, libelleEcheance, groupesTaches, progression, sectionsDe, titreVacances, copieModele, reservationVisible, elementsAccueil, MODELES, elementsModele },
+  expose: { tachesAFaire, idConfiee, analyseTache, prochaineEcheance, libelleRecurrence, libelleEcheance, groupesTaches, progression, sectionsDe, titreVacances, copieModele, reservationVisible, elementsAccueil, MODELES, elementsModele },
 });
