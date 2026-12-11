@@ -2,7 +2,7 @@
 
 Application web mobile « Tribu » (icône : porte-manteau avec trois manteaux et deux laisses, dessiné dans src/actifs/icone.svg, PNG produits par tools/icones.js) : l'appli de la maison et de la famille. Le dépôt garde son ancien nom.
 
-Navigation en 6 onglets : **Accueil** (résumé : poêle, électricité d'hier, repas du jour, tâches à faire ; module `accueil`) · **Poêle** (l'appli du poêle à granulés Edilkamin, hébergée avec son relais sur Netlify et affichée dans un cadre : module `poele-edilkamin`) · **Énergie** (consommation Linky) · **Cuisine** (Repas : planning Monsieur Cuisine ; Courses : liste, ajouts, Courses U, L'Eau Vive, paniers drive) · **Famille** (agenda, tâches et listes, envies) · **Plus** (Forme, réglages, univers, notifications, Monsieur Cuisine, sécurité, sauvegarde).
+Navigation en 5 onglets : **Accueil** (résumé : poêle, électricité d'hier, repas du jour, tâches à faire ; module `accueil`) · **Poêle** (l'appli du poêle à granulés Edilkamin, hébergée avec son relais sur Netlify et affichée dans un cadre : module `poele-edilkamin`) · **Cuisine** (Repas : planning Monsieur Cuisine ; Courses : liste, ajouts, Courses U, L'Eau Vive, paniers drive) · **Famille** (agenda, tâches et listes, envies) · **Plus** (Forme, Énergie (consommation Linky), réglages, univers, notifications, Monsieur Cuisine, sécurité, sauvegarde).
 
 En ligne : https://sds-sdis73.github.io/app-nutrition-courses/
 

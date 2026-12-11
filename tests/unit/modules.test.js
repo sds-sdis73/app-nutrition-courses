@@ -1,4 +1,4 @@
-// Registre des modules, navigation à 6 onglets, points d'extension (sources, Agenda, bouton « + ») et analyse de phrase.
+// Registre des modules, navigation à 5 onglets, points d'extension (sources, Agenda, bouton « + ») et analyse de phrase.
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const app = require('./_app');
@@ -10,17 +10,16 @@ describe('registre des modules', () => {
   test('tous les modules de src/js/modules/ sont chargés et enregistrés sous leur nom de fichier', () => {
     for (const id of fichiersModules()) assert.ok(app.Modules.get(id), `module ${id} absent du registre`);
   });
-  test('6 onglets, dans l\'ordre Accueil · Poêle · Énergie · Cuisine · Famille · Plus', () => {
-    assert.deepEqual(plain(app.ONGLETS.map((o) => o.id)), ['accueil', 'poele', 'energie', 'cuisine', 'famille', 'plus']);
+  test('5 onglets, dans l\'ordre Accueil · Poêle · Cuisine · Famille · Plus', () => {
+    assert.deepEqual(plain(app.ONGLETS.map((o) => o.id)), ['accueil', 'poele', 'cuisine', 'famille', 'plus']);
   });
   test('segments de chaque onglet', () => {
     const seg = (o) => plain(app.Modules.vues(o).map((m) => m.id));
     assert.deepEqual(seg('accueil'), ['accueil']);
     assert.deepEqual(seg('poele'), ['poele-edilkamin']);
-    assert.deepEqual(seg('energie'), ['energie']);
     assert.deepEqual(seg('cuisine'), ['planning', 'courses']);
     assert.deepEqual(seg('famille'), ['agenda', 'taches']);
-    assert.deepEqual(seg('plus'), ['forme', 'reglages', 'univers', 'notifications', 'monsieur-cuisine', 'securite', 'sauvegarde']);
+    assert.deepEqual(seg('plus'), ['forme', 'energie', 'reglages', 'univers', 'notifications', 'monsieur-cuisine', 'securite', 'sauvegarde']);
   });
   test('chaque écran a un rendu ou une action d\'ouverture', () => {
     for (const m of app.Modules.liste) assert.ok(m.rendu || m.ouvrir, `${m.id} sans rendu ni ouvrir`);

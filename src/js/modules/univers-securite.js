@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Module « Univers, sécurité, partage du sport, sauvegarde ».
 // Un seul fichier pour quatre écrans qui partagent la ligne de préférences du compte (table compte_preferences) :
-//   - univers        Plus › Univers : 5 univers graphiques + Classique, choisis par chaque compte ;
+//   - univers        Plus › Univers : Corps de ferme (par défaut) et 5 autres univers, choisis par chaque compte ;
 //   - securite       Plus › Sécurité : verrouillage Face ID (clé d'accès WebAuthn) + code de secours ;
 //   - sauvegarde     Plus › Sauvegarde : toutes les données du foyer en un fichier JSON, rappel mensuel ;
 //   - univers-securite  partage « tout ou rien » du sport, réglé dans Forme › Réglages,
@@ -70,9 +70,9 @@ const Prefs = {
 // (1) Univers graphiques
 // ---------------------------------------------------------------------------
 const UNIVERS = [
-  { id: 'classique', nom: 'Classique', famille: 'Pop gourmand', fond: '#fff3d1', polices: 'Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800',
-    texte: 'Vanille, fraise et mangue, contours épais et boutons en relief : l\'appli telle que tu la connais.', policesNoms: 'Baloo 2 et Nunito',
-    ideal: 'garder ses repères.' },
+  { id: 'ferme', nom: 'Corps de ferme', famille: 'Cuisine de ferme · sobre', fond: '#F6F3EE', polices: 'Young+Serif&family=Rubik:wght@400;500;600',
+    texte: 'La pierre du sol, l\'évier en émail, la braise et les plantes : chaque partie de la maison a sa matière, sans fioritures.', policesNoms: 'Young Serif et Rubik',
+    ideal: 'tous les jours ; chaleureux et calme.' },
   { id: 'carnet', nom: 'Carnet de bord', famille: 'Papeterie · bullet journal', fond: '#FAFAF6', polices: 'Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700',
     texte: 'La semaine s\'écrit comme dans un carnet à spirale : papier pointé, stylo bille bleu, surligneur jaune et bouts de ruban adhésif.', policesNoms: 'Gochi Hand et Atkinson Hyperlegible',
     ideal: 'les listes, les cases à cocher, l\'agenda tenu à la main.' },
@@ -92,11 +92,11 @@ const UNIVERS = [
 const universDe = (id) => UNIVERS.find((u) => u.id === id) || UNIVERS[0];
 const universValide = (id) => UNIVERS.some((u) => u.id === id);
 const policesUrl = (u) => `https://fonts.googleapis.com/css2?family=${u.polices}&display=swap`;
-const universActuel = () => universDe(document.documentElement?.dataset?.univers || 'classique').id;
+const universActuel = () => universDe(document.documentElement?.dataset?.univers || 'ferme').id;
 
 // Ajoute une seule fois la feuille Google Fonts d'un univers (hors ligne : les polices de secours prennent le relais).
 function chargerPolices(u) {
-  if (u.id === 'classique' || !document.head) return;
+  if (!document.head) return;
   const id = `us-polices-${u.id}`;
   if (document.getElementById?.(id)) return;
   const l = document.createElement('link');
@@ -106,14 +106,15 @@ function chargerPolices(u) {
 function appliquerUnivers(id) {
   const u = universDe(id);
   const html = document.documentElement;
-  if (u.id === 'classique') delete html.dataset.univers; else html.dataset.univers = u.id;
+  html.dataset.univers = u.id;
   chargerPolices(u);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', u.fond);
   store.set('univers', u.id); // affichage immédiat au prochain lancement, avant la connexion
   return u.id;
 }
 // Dès le chargement du script : le dernier univers connu sur cet appareil, sans attendre le réseau.
-appliquerUnivers(store.get('univers', 'classique'));
+// L'ancien « Classique » (style bande dessinée) a été retiré : un choix inconnu revient à Corps de ferme.
+appliquerUnivers(store.get('univers', 'ferme'));
 
 const vignette = (u, actuel) => `<li><button type="button" class="us-apercu" data-uapercu="${u.id}" data-act="univers-choisir" data-id="${u.id}" aria-pressed="${u.id === actuel}" aria-label="Univers ${esc(u.nom)}${u.id === actuel ? ' (choisi)' : ''}">
   <span class="us-apercu-nom">${esc(u.nom)}</span>

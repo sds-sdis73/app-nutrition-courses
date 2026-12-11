@@ -2,8 +2,8 @@
    Univers graphiques (Plus › Univers), écran de verrouillage (Plus › Sécurité),
    partage du sport et sauvegarde.
 
-   Un univers = un jeu de jetons posé sur <html data-univers="…">. Sans attribut :
-   l'univers « Classique » (Pop gourmand, src/css/10-theme.css) s'applique tel quel.
+   Un univers = un jeu de jetons posé sur <html data-univers="…">. L'univers par défaut est
+   « Corps de ferme » ; les styles de base (src/css/10-theme.css et 70-…) ne servent plus que de socle.
    Les mêmes jetons servent aux vignettes d'aperçu ([data-uapercu="…"]).
    Les contrastes (≥ 4,5:1) sont vérifiés par tests/unit/univers-securite.test.js,
    qui lit ce fichier : chaque couleur d'un univers est écrite ici en #RRGGBB.
@@ -15,14 +15,24 @@
      (barre d'onglets), --u-icone (épaisseur du trait des icônes), --u-surligne (titres de section).
    ========================================================================== */
 
-/* ---------- Classique (copie des jetons de 10-theme.css, pour l'aperçu) ---------- */
-[data-uapercu="classique"] {
-  --bg: #fff3d1; --surface: #ffffff; --surface-2: #fff8e6; --text: #27233a; --ink: #27233a; --muted: #6e6680;
-  --border: #efd9a3; --primary: #dc3a3a; --primary-strong: #b52a2d; --primary-soft: #ffe1dc; --on-primary: #ffffff;
-  --mango: #ffd166; --mango-strong: #ffb703; --mango-soft: #fff0c2; --danger: #c4553f; --sage-light: #ff9e94; --mint: #06d6a0; --mint-soft: #d9f7e8; --sky: #3aa6ff;
-  --display: "Baloo 2", "Nunito", system-ui, sans-serif; --radius: 18px; --shadow: 0 4px 0 #f2c35b;
-  --u-texte: "Nunito", system-ui, sans-serif; --u-ligne: #27233a; --u-bord: 2px; --u-r-btn: 16px; --u-r-puce: 999px;
-  --u-sh-btn: 0 3px 0 #27233a; --u-motif: none; --u-motif-taille: auto; --u-w-titre: 800; --u-style-titre: normal; --u-ls-titre: 0;
+/* ---------- Corps de ferme : univers par défaut ----------
+   La cuisine d'un vieux corps de ferme : pierre du sol, évier en émail blanc, poutres, braise, plantes.
+   Retenue façon présentation Keynote : beaucoup d'air, ni contours ni ombres, une couleur par domaine.
+   Geste signature : chaque résumé de l'Accueil dans sa matière (braise, pierre, plante, émail). */
+:root[data-univers="ferme"], [data-uapercu="ferme"] {
+  /* Couleurs des membres (agenda, fil, briefing) : six teintes bien distinctes. */
+  --m1: #B8431C; --m2: #3C6FA8; --m3: #3E6B3A; --m4: #A23E6B; --m5: #6B4FA0; --m6: #7A6420;
+  --bg: #F6F3EE; --surface: #FFFFFF; --surface-2: #EDE8E0; --text: #26302B; --ink: #26302B; --muted: #5F6862;
+  --border: #E2DCD2; --primary: #3E6B3A; --primary-strong: #2F5A2C; --primary-soft: #E3EDDD; --on-primary: #FFFFFF; --sage-light: #A9C29E;
+  --mint: #3E6B3A; --mint-soft: #E3EDDD; --mango: #F2D9BF; --mango-strong: #8A5A1F; --mango-soft: #F8ECDF; --sky: #3C6FA8;
+  --ring-track: #E8E2D8; --pop-shadow: #E2DCD2; --danger: #A3301E;
+  --display: "Young Serif", Georgia, "Times New Roman", serif; --shadow: none; --radius: 22px;
+  --u-texte: "Rubik", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --u-ligne: #E2DCD2; --u-bord: 0px; --u-r-btn: 14px; --u-r-puce: 999px; --u-r-champ: 12px; --u-sh-btn: none;
+  --u-motif: none; --u-motif-taille: auto;
+  --u-w-titre: 400; --u-style-titre: normal; --u-ls-titre: 0; --u-titre-echelle: 1.1;
+  --u-tab-bg: #FFFFFF; --u-tab-ink: #5F6862; --u-tab-actif: #2F5A2C; --u-tab-on: #FFFFFF; --u-tab-on-bg: #3E6B3A; --u-tab-bord: 1px solid #E2DCD2;
+  --u-icone: 1.8; --u-surligne: none;
 }
 
 /* ---------- Carnet de bord : papeterie, bullet journal ---------- */
@@ -116,7 +126,7 @@
 }
 
 /* ==========================================================================
-   Application des jetons à toute l'appli (tout univers sauf Classique)
+   Application des jetons à toute l'appli (tous les univers)
    ========================================================================== */
 :root[data-univers] body {
   font-family: var(--u-texte);
@@ -311,3 +321,49 @@
 .us-seance dt { color: var(--muted); font-size: 14px; }
 .us-seance dd { margin: 0; font-weight: 600; }
 .us-tables { margin: 10px 0 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
+
+/* ==========================================================================
+   Corps de ferme : réglages propres (après les règles communes, pour les remplacer)
+   ========================================================================== */
+:root[data-univers="ferme"] {
+  /* Matières des résumés de l'Accueil : braise (poêle), pierre (énergie), plante (repas), émail (tâches). */
+  --d-poele: #F7D9C2; --d-poele-ink: #3A1F10; --d-poele-acc: #B8431C;
+  --d-energie: #E4DED4; --d-repas: #DCE8D3; --d-repas-ink: #1F3320; --d-taches: #FFFFFF;
+}
+:root[data-univers="ferme"] body { -webkit-font-smoothing: antialiased; }
+:root[data-univers="ferme"] .topbar h1 { color: var(--ink); letter-spacing: -.005em; }
+/* Boutons : aplats sans contour ; le bouton secondaire est une surface blanche. */
+:root[data-univers="ferme"] .btn { border: 0; font-weight: 500; }
+:root[data-univers="ferme"] .btn.primary { font-weight: 600; }
+:root[data-univers="ferme"] .btn.soft { background: var(--primary-soft); color: var(--primary-strong); }
+:root[data-univers="ferme"] .btn:active:not(:disabled) { transform: scale(.98); filter: brightness(.96); }
+/* Sélecteurs à la manière d'un contrôle segmenté : rail pierre, choix actif en blanc. */
+:root[data-univers="ferme"] .segbar button, :root[data-univers="ferme"] .seg { border: 0; }
+:root[data-univers="ferme"] .segbar { background: var(--surface-2); border-radius: 999px; padding: 4px; gap: 4px; margin: 2px 0 16px; }
+:root[data-univers="ferme"] .segbar button { background: transparent; border-radius: 999px; min-height: 38px; font-weight: 500; color: var(--muted); }
+:root[data-univers="ferme"] .segbar button[aria-pressed="true"], :root[data-univers="ferme"] .seg button[aria-pressed="true"] {
+  background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(38, 48, 43, .12);
+}
+:root[data-univers="ferme"] .chip { border: 0; background: var(--surface); font-weight: 500; }
+:root[data-univers="ferme"] .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); box-shadow: none; }
+:root[data-univers="ferme"] .input, :root[data-univers="ferme"] select.input, :root[data-univers="ferme"] textarea.input { border: 1px solid var(--border); }
+/* Barre d'onglets : blanche, l'onglet actif en pastille verte pleine. */
+:root[data-univers="ferme"] .tabbar button[aria-current="page"] svg { border-radius: 12px; }
+:root[data-univers="ferme"] .tabbar button[aria-current="page"] { font-weight: 600; color: var(--primary-strong); }
+/* Forme garde sa structure mais perd ses contours épais. */
+:root[data-univers="ferme"] .forme .card, :root[data-univers="ferme"] .f-hero, :root[data-univers="ferme"] .f-card,
+:root[data-univers="ferme"] .f-exo, :root[data-univers="ferme"] .f-steps li,
+:root[data-univers="ferme"] .fpicto, :root[data-univers="ferme"] .f-p-amrap li, :root[data-univers="ferme"] .f-mens div,
+:root[data-univers="ferme"] .f-scale span, :root[data-univers="ferme"] .f-hero .f-obj { border: 0; box-shadow: none; }
+:root[data-univers="ferme"] .f-chip span { border: 0; box-shadow: none; background: var(--surface-2); font-weight: 500; }
+:root[data-univers="ferme"] .f-chip input:checked + span { background: var(--ink); color: var(--surface); box-shadow: none; }
+:root[data-univers="ferme"] .f-card::before { border-right: 0; }
+:root[data-univers="ferme"] .f-p-ring { border: 0; box-shadow: none; }
+:root[data-univers="ferme"] .f-p-ring b { border: 0; font-family: var(--display); font-weight: 400; }
+/* La serif reste aux grands titres ; les intitulés courts (jours, sections, périodes, étiquettes) passent en Rubik. */
+:root[data-univers="ferme"] h3, :root[data-univers="ferme"] h4, :root[data-univers="ferme"] .section-title,
+:root[data-univers="ferme"] .tl-head, :root[data-univers="ferme"] .tl-card .row > b, :root[data-univers="ferme"] .agenda-periode,
+:root[data-univers="ferme"] .taches-section-titre h4, :root[data-univers="ferme"] .plus-titre {
+  font-family: var(--u-texte); font-weight: 600; letter-spacing: 0;
+}
+:root[data-univers="ferme"] .acc-gros, :root[data-univers="ferme"] .en-gros, :root[data-univers="ferme"] .cmc-courant { font-variant-numeric: lining-nums; }

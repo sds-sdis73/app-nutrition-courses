@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="fr" data-theme="light">
+<html lang="fr" data-theme="light" data-univers="ferme">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#fff3d1">
+<meta name="theme-color" content="#F6F3EE">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Rubik:wght@400;500;600&display=swap">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Tribu">
@@ -1144,8 +1144,8 @@ h1, h2, h3, .sheet-head h2, .section-title, .tl-head { font-weight: 800; letter-
 .btn[style*="border:0"]:active, .btn[style*="border: 0"]:active { transform: none; }
 .logo.logo-img { background: none; padding: 0; overflow: hidden; border: 2px solid var(--ink); box-shadow: 0 4px 0 var(--ink); }
 .logo.logo-img img { width: 100%; height: 100%; display: block; }
-/* Navigation à 6 onglets, segments, menu « Plus », bouton « + » et écrans « Bientôt ici » */
-.tabbar { grid-template-columns: repeat(6, 1fr); }
+/* Navigation à 5 onglets, segments, menu « Plus », bouton « + » et écrans « Bientôt ici » */
+.tabbar { grid-template-columns: repeat(5, 1fr); }
 .tabbar button { font-size: 11px; gap: 3px; }
 .tabbar button span { display: block; }
 .segbar {
@@ -1222,6 +1222,26 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 .acc-tache { flex: 1; min-width: 0; display: grid; gap: 1px; background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .acc-tache > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acc-retard { color: var(--danger, #c0392b); font-weight: 700; }
+
+/* Matières des résumés (définies par l'univers ; sans elles, les cartes restent blanches). */
+.acc-d-poele { background: var(--d-poele, var(--surface)); color: var(--d-poele-ink, var(--text)); }
+.acc-d-poele .acc-ico, .acc-d-poele .acc-gros { color: var(--d-poele-acc, inherit); }
+.acc-d-poele .acc-pastille.ok { background: var(--d-poele-acc, #d8f0e6); color: #fff; }
+.acc-d-poele .muted { color: color-mix(in srgb, var(--d-poele-ink, var(--text)) 78%, transparent); }
+.acc-d-energie { background: var(--d-energie, var(--surface)); }
+.acc-d-repas { background: var(--d-repas, var(--surface)); color: var(--d-repas-ink, var(--text)); }
+.acc-d-repas .acc-ico { color: var(--primary); }
+.acc-d-repas .acc-repas-vide { background: rgba(255, 255, 255, .55); }
+.acc-d-taches { background: var(--d-taches, var(--surface)); }
+:root[data-univers="ferme"] .acc { gap: 14px; }
+:root[data-univers="ferme"] .acc-salut { padding: 6px 2px 6px; }
+:root[data-univers="ferme"] .acc-salut h1 { font-family: var(--display); font-weight: 400; font-size: 34px; letter-spacing: -.01em; }
+:root[data-univers="ferme"] .acc-carte { padding: 16px 18px 18px; gap: 8px; }
+:root[data-univers="ferme"] .acc-tete h2 { font-family: var(--display); font-weight: 400; font-size: 20px; }
+:root[data-univers="ferme"] .acc-gros { font-family: var(--display); font-weight: 400; font-size: 52px; letter-spacing: -.01em; }
+:root[data-univers="ferme"] .acc-d-energie .acc-gros { font-size: 36px; color: var(--ink); }
+:root[data-univers="ferme"] .acc-coche { border-color: #C9C2B6; border-radius: 9px; }
+:root[data-univers="ferme"] .acc-repas-l img, :root[data-univers="ferme"] .acc-repas-vide { width: 52px; height: 52px; border-radius: 14px; }
 /* ==== module agenda ==== */
 /* Module « Agenda familial » : uniquement des jetons du thème (la couleur d'un membre arrive par --agenda-c). */
 .agenda { display: block; }
@@ -1656,8 +1676,8 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
    Univers graphiques (Plus › Univers), écran de verrouillage (Plus › Sécurité),
    partage du sport et sauvegarde.
 
-   Un univers = un jeu de jetons posé sur <html data-univers="…">. Sans attribut :
-   l'univers « Classique » (Pop gourmand, src/css/10-theme.css) s'applique tel quel.
+   Un univers = un jeu de jetons posé sur <html data-univers="…">. L'univers par défaut est
+   « Corps de ferme » ; les styles de base (src/css/10-theme.css et 70-…) ne servent plus que de socle.
    Les mêmes jetons servent aux vignettes d'aperçu ([data-uapercu="…"]).
    Les contrastes (≥ 4,5:1) sont vérifiés par tests/unit/univers-securite.test.js,
    qui lit ce fichier : chaque couleur d'un univers est écrite ici en #RRGGBB.
@@ -1669,14 +1689,24 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
      (barre d'onglets), --u-icone (épaisseur du trait des icônes), --u-surligne (titres de section).
    ========================================================================== */
 
-/* ---------- Classique (copie des jetons de 10-theme.css, pour l'aperçu) ---------- */
-[data-uapercu="classique"] {
-  --bg: #fff3d1; --surface: #ffffff; --surface-2: #fff8e6; --text: #27233a; --ink: #27233a; --muted: #6e6680;
-  --border: #efd9a3; --primary: #dc3a3a; --primary-strong: #b52a2d; --primary-soft: #ffe1dc; --on-primary: #ffffff;
-  --mango: #ffd166; --mango-strong: #ffb703; --mango-soft: #fff0c2; --danger: #c4553f; --sage-light: #ff9e94; --mint: #06d6a0; --mint-soft: #d9f7e8; --sky: #3aa6ff;
-  --display: "Baloo 2", "Nunito", system-ui, sans-serif; --radius: 18px; --shadow: 0 4px 0 #f2c35b;
-  --u-texte: "Nunito", system-ui, sans-serif; --u-ligne: #27233a; --u-bord: 2px; --u-r-btn: 16px; --u-r-puce: 999px;
-  --u-sh-btn: 0 3px 0 #27233a; --u-motif: none; --u-motif-taille: auto; --u-w-titre: 800; --u-style-titre: normal; --u-ls-titre: 0;
+/* ---------- Corps de ferme : univers par défaut ----------
+   La cuisine d'un vieux corps de ferme : pierre du sol, évier en émail blanc, poutres, braise, plantes.
+   Retenue façon présentation Keynote : beaucoup d'air, ni contours ni ombres, une couleur par domaine.
+   Geste signature : chaque résumé de l'Accueil dans sa matière (braise, pierre, plante, émail). */
+:root[data-univers="ferme"], [data-uapercu="ferme"] {
+  /* Couleurs des membres (agenda, fil, briefing) : six teintes bien distinctes. */
+  --m1: #B8431C; --m2: #3C6FA8; --m3: #3E6B3A; --m4: #A23E6B; --m5: #6B4FA0; --m6: #7A6420;
+  --bg: #F6F3EE; --surface: #FFFFFF; --surface-2: #EDE8E0; --text: #26302B; --ink: #26302B; --muted: #5F6862;
+  --border: #E2DCD2; --primary: #3E6B3A; --primary-strong: #2F5A2C; --primary-soft: #E3EDDD; --on-primary: #FFFFFF; --sage-light: #A9C29E;
+  --mint: #3E6B3A; --mint-soft: #E3EDDD; --mango: #F2D9BF; --mango-strong: #8A5A1F; --mango-soft: #F8ECDF; --sky: #3C6FA8;
+  --ring-track: #E8E2D8; --pop-shadow: #E2DCD2; --danger: #A3301E;
+  --display: "Young Serif", Georgia, "Times New Roman", serif; --shadow: none; --radius: 22px;
+  --u-texte: "Rubik", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --u-ligne: #E2DCD2; --u-bord: 0px; --u-r-btn: 14px; --u-r-puce: 999px; --u-r-champ: 12px; --u-sh-btn: none;
+  --u-motif: none; --u-motif-taille: auto;
+  --u-w-titre: 400; --u-style-titre: normal; --u-ls-titre: 0; --u-titre-echelle: 1.1;
+  --u-tab-bg: #FFFFFF; --u-tab-ink: #5F6862; --u-tab-actif: #2F5A2C; --u-tab-on: #FFFFFF; --u-tab-on-bg: #3E6B3A; --u-tab-bord: 1px solid #E2DCD2;
+  --u-icone: 1.8; --u-surligne: none;
 }
 
 /* ---------- Carnet de bord : papeterie, bullet journal ---------- */
@@ -1770,7 +1800,7 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 }
 
 /* ==========================================================================
-   Application des jetons à toute l'appli (tout univers sauf Classique)
+   Application des jetons à toute l'appli (tous les univers)
    ========================================================================== */
 :root[data-univers] body {
   font-family: var(--u-texte);
@@ -1965,6 +1995,52 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 .us-seance dt { color: var(--muted); font-size: 14px; }
 .us-seance dd { margin: 0; font-weight: 600; }
 .us-tables { margin: 10px 0 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
+
+/* ==========================================================================
+   Corps de ferme : réglages propres (après les règles communes, pour les remplacer)
+   ========================================================================== */
+:root[data-univers="ferme"] {
+  /* Matières des résumés de l'Accueil : braise (poêle), pierre (énergie), plante (repas), émail (tâches). */
+  --d-poele: #F7D9C2; --d-poele-ink: #3A1F10; --d-poele-acc: #B8431C;
+  --d-energie: #E4DED4; --d-repas: #DCE8D3; --d-repas-ink: #1F3320; --d-taches: #FFFFFF;
+}
+:root[data-univers="ferme"] body { -webkit-font-smoothing: antialiased; }
+:root[data-univers="ferme"] .topbar h1 { color: var(--ink); letter-spacing: -.005em; }
+/* Boutons : aplats sans contour ; le bouton secondaire est une surface blanche. */
+:root[data-univers="ferme"] .btn { border: 0; font-weight: 500; }
+:root[data-univers="ferme"] .btn.primary { font-weight: 600; }
+:root[data-univers="ferme"] .btn.soft { background: var(--primary-soft); color: var(--primary-strong); }
+:root[data-univers="ferme"] .btn:active:not(:disabled) { transform: scale(.98); filter: brightness(.96); }
+/* Sélecteurs à la manière d'un contrôle segmenté : rail pierre, choix actif en blanc. */
+:root[data-univers="ferme"] .segbar button, :root[data-univers="ferme"] .seg { border: 0; }
+:root[data-univers="ferme"] .segbar { background: var(--surface-2); border-radius: 999px; padding: 4px; gap: 4px; margin: 2px 0 16px; }
+:root[data-univers="ferme"] .segbar button { background: transparent; border-radius: 999px; min-height: 38px; font-weight: 500; color: var(--muted); }
+:root[data-univers="ferme"] .segbar button[aria-pressed="true"], :root[data-univers="ferme"] .seg button[aria-pressed="true"] {
+  background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(38, 48, 43, .12);
+}
+:root[data-univers="ferme"] .chip { border: 0; background: var(--surface); font-weight: 500; }
+:root[data-univers="ferme"] .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); box-shadow: none; }
+:root[data-univers="ferme"] .input, :root[data-univers="ferme"] select.input, :root[data-univers="ferme"] textarea.input { border: 1px solid var(--border); }
+/* Barre d'onglets : blanche, l'onglet actif en pastille verte pleine. */
+:root[data-univers="ferme"] .tabbar button[aria-current="page"] svg { border-radius: 12px; }
+:root[data-univers="ferme"] .tabbar button[aria-current="page"] { font-weight: 600; color: var(--primary-strong); }
+/* Forme garde sa structure mais perd ses contours épais. */
+:root[data-univers="ferme"] .forme .card, :root[data-univers="ferme"] .f-hero, :root[data-univers="ferme"] .f-card,
+:root[data-univers="ferme"] .f-exo, :root[data-univers="ferme"] .f-steps li,
+:root[data-univers="ferme"] .fpicto, :root[data-univers="ferme"] .f-p-amrap li, :root[data-univers="ferme"] .f-mens div,
+:root[data-univers="ferme"] .f-scale span, :root[data-univers="ferme"] .f-hero .f-obj { border: 0; box-shadow: none; }
+:root[data-univers="ferme"] .f-chip span { border: 0; box-shadow: none; background: var(--surface-2); font-weight: 500; }
+:root[data-univers="ferme"] .f-chip input:checked + span { background: var(--ink); color: var(--surface); box-shadow: none; }
+:root[data-univers="ferme"] .f-card::before { border-right: 0; }
+:root[data-univers="ferme"] .f-p-ring { border: 0; box-shadow: none; }
+:root[data-univers="ferme"] .f-p-ring b { border: 0; font-family: var(--display); font-weight: 400; }
+/* La serif reste aux grands titres ; les intitulés courts (jours, sections, périodes, étiquettes) passent en Rubik. */
+:root[data-univers="ferme"] h3, :root[data-univers="ferme"] h4, :root[data-univers="ferme"] .section-title,
+:root[data-univers="ferme"] .tl-head, :root[data-univers="ferme"] .tl-card .row > b, :root[data-univers="ferme"] .agenda-periode,
+:root[data-univers="ferme"] .taches-section-titre h4, :root[data-univers="ferme"] .plus-titre {
+  font-family: var(--u-texte); font-weight: 600; letter-spacing: 0;
+}
+:root[data-univers="ferme"] .acc-gros, :root[data-univers="ferme"] .en-gros, :root[data-univers="ferme"] .cmc-courant { font-variant-numeric: lining-nums; }
 </style>
 </head>
 <body>
@@ -3697,7 +3773,7 @@ Forme.install = function install() {
 // ---------------------------------------------------------------------------
 const APP_NAME = 'Tribu';
 // À incrémenter à chaque publication, avec la même valeur dans version.json.
-const APP_VERSION = '2026-12-11.2';
+const APP_VERSION = '2026-12-11.5';
 const SUPABASE_URL = 'https://svugddkrptqpjmywhorb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2dWdkZGtycHRxcGpteXdob3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5MjU5NDgsImV4cCI6MjEwODUwMTk0OH0.63RETgf7rbVMquGV-7ooY3qn-Qf31uVCA3ZBfqBvFcI';
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -3937,7 +4013,6 @@ const Data = {
 const ONGLETS = [
   { id: 'accueil', libelle: 'Accueil', icone: I('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>') },
   { id: 'poele', libelle: 'Poêle', icone: I('<path d="M12 22c4 0 7-2.7 7-6.6 0-3.4-2.3-5.6-3.6-7.4-.4 1.6-1.3 2.8-2.6 3.4C13 8 11.6 5 9 2c0 3.6-4 6.6-4 11.4C5 19.3 8 22 12 22z"/><path d="M12 22c-1.7 0-3-1.2-3-3 0-1.6 1.2-2.6 2-3.6.4 1 1.1 1.6 2 1.8.3-.8.3-1.7 0-2.6 1.5 1 3 2.4 3 4.4 0 1.8-1.3 3-3 3z"/>') },
-  { id: 'energie', libelle: 'Énergie', icone: I('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>') },
   { id: 'cuisine', libelle: 'Cuisine', icone: I('<path d="M6 13.9A4 4 0 0 1 7.5 6a5 5 0 0 1 9 0A4 4 0 0 1 18 13.9V21H6z"/><path d="M6 17h12"/>') },
   { id: 'famille', libelle: 'Famille', icone: I('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>') },
   { id: 'plus', libelle: 'Plus', icone: I('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>') },
@@ -5601,7 +5676,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 //     (la température se règle dans l'onglet Poêle › Programme). Lu au relais avec ?max=1200 : le relais relève
 //     déjà le poêle toutes les 15 min, donc l'Accueil ne le réveille pas, sauf si le dernier relevé a plus de 20 min.
 //     Relu au plus une fois par minute, seulement quand l'Accueil est affiché et l'appli au premier plan.
-//  2. Énergie : la consommation d'hier (tuile du module energie).
+//  2. Énergie : la consommation d'hier (tuile du module energie, rangé dans Plus ; la carte ouvre le détail).
 //  3. Repas du jour : le planning Monsieur Cuisine du jour (ou du prochain jour prévu).
 //  4. Tâches à faire : en retard et du jour, cochables d'ici.
 // Le code de la maison n'est demandé qu'ici, une fois par appareil, et gardé sur l'appareil (module poele-edilkamin).
@@ -5730,15 +5805,15 @@ function cartePoele() {
       ${e.entretien_requis ? '<p class="small acc-alerte">Entretien à prévoir.</p>' : ''}
       <p class="small muted acc-pied">${esc(ageReleve(age))}${poele.erreur ? ' · relais injoignable' : ''}</p>`;
   }
-  return `<section class="card acc-carte" data-acc-poele>${tete}${corps}</section>`;
+  return `<section class="card acc-carte acc-d-poele" data-acc-poele>${tete}${corps}</section>`;
 }
 
 function carteEnergie() {
   const m = Modules.get('energie');
   const r = m?.resume?.();
-  const tete = entete(ONGLETS.find((o) => o.id === 'energie')?.icone || '', 'Énergie', 'energie');
-  if (!r) return `<section class="card acc-carte">${tete}<p class="muted">Compteur Linky pas encore relié, ou pas encore de relevé.</p></section>`;
-  return `<section class="card acc-carte">${tete}<p class="small muted acc-sous">${esc(r.titre)}</p>
+  const tete = entete(m?.icone || '', 'Énergie', 'energie');
+  if (!r) return `<section class="card acc-carte acc-d-energie">${tete}<p class="muted">Compteur Linky pas encore relié, ou pas encore de relevé.</p></section>`;
+  return `<section class="card acc-carte acc-d-energie">${tete}<p class="small muted acc-sous">${esc(r.titre)}</p>
     <div class="acc-gros">${esc(r.valeur)}</div>${r.detail ? `<p class="small muted">${esc(r.detail)}</p>` : ''}</section>`;
 }
 
@@ -5746,10 +5821,10 @@ function carteRepas() {
   const C = Modules.get('cuisine-mc')?.expose;
   const tete = entete(ICON.chef, 'Repas du jour', 'planning');
   const j = C?.repasDuJour?.();
-  if (!j) return `<section class="card acc-carte">${tete}<p class="muted">Monsieur Cuisine n'est pas relié.</p></section>`;
-  if (!j.repas.length) return `<section class="card acc-carte">${tete}<p class="muted">Rien de prévu dans le planning Monsieur Cuisine.</p></section>`;
+  if (!j) return `<section class="card acc-carte acc-d-repas">${tete}<p class="muted">Monsieur Cuisine n'est pas relié.</p></section>`;
+  if (!j.repas.length) return `<section class="card acc-carte acc-d-repas">${tete}<p class="muted">Rien de prévu dans le planning Monsieur Cuisine.</p></section>`;
   const quand = j.aujourdhui ? '' : `<p class="small muted acc-sous">Rien aujourd'hui. Prochain : ${esc(isoToDate(j.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>`;
-  return `<section class="card acc-carte">${tete}${quand}<div class="acc-repas">${j.repas.map((r) => `
+  return `<section class="card acc-carte acc-d-repas">${tete}${quand}<div class="acc-repas">${j.repas.map((r) => `
     <button class="acc-repas-l" data-act="cmc-recette" data-id="${esc(r.id)}">
       ${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : `<span class="acc-repas-vide">${ICON.chef}</span>`}
       <span><b>${esc(r.titre)}</b>${r.duree ? `<span class="small muted">${ICON.clock} ${r.duree} min</span>` : ''}</span>
@@ -5760,9 +5835,9 @@ function carteTaches() {
   const X = Modules.get('taches')?.expose;
   const tete = entete(ICON.check, 'Tâches à faire', 'taches');
   const l = X?.tachesAFaire?.() || [];
-  if (!l.length) return `<section class="card acc-carte">${tete}<p class="muted">Rien d'urgent : tout est fait pour aujourd'hui.</p></section>`;
+  if (!l.length) return `<section class="card acc-carte acc-d-taches">${tete}<p class="muted">Rien d'urgent : tout est fait pour aujourd'hui.</p></section>`;
   const max = 5;
-  return `<section class="card acc-carte">${tete}<ul class="acc-taches">${l.slice(0, max).map((t) => `
+  return `<section class="card acc-carte acc-d-taches">${tete}<ul class="acc-taches">${l.slice(0, max).map((t) => `
     <li><button class="acc-coche" role="checkbox" aria-checked="false" aria-label="Fait : ${esc(t.titre)}" data-act="accueil-cocher" data-id="${esc(t.id)}"></button>
       <button class="acc-tache" data-act="taches-ouvrir" data-id="${esc(t.id)}"><span>${esc(t.titre)}</span>
         <span class="small ${t.retard ? 'acc-retard' : 'muted'}">${t.retard ? 'En retard' : 'Aujourd\'hui'}${t.heure ? ` · ${esc(t.heure.slice(0, 5))}` : ''}${t.qui ? ` · ${esc(t.qui)}` : ''}</span></button></li>`).join('')}</ul>
@@ -8049,9 +8124,9 @@ function detailJour(iso) {
 
 Modules.register({
   id: 'energie',
-  onglet: 'energie',
+  onglet: 'plus',
   segment: 'Énergie',
-  ordre: 10,
+  ordre: 7,
   icone: ICO,
   description: 'Consommation d\'électricité (compteur Linky)',
   libelle: 'Énergie',
@@ -9579,7 +9654,7 @@ Modules.register({
 // ---------------------------------------------------------------------------
 // Module « Univers, sécurité, partage du sport, sauvegarde ».
 // Un seul fichier pour quatre écrans qui partagent la ligne de préférences du compte (table compte_preferences) :
-//   - univers        Plus › Univers : 5 univers graphiques + Classique, choisis par chaque compte ;
+//   - univers        Plus › Univers : Corps de ferme (par défaut) et 5 autres univers, choisis par chaque compte ;
 //   - securite       Plus › Sécurité : verrouillage Face ID (clé d'accès WebAuthn) + code de secours ;
 //   - sauvegarde     Plus › Sauvegarde : toutes les données du foyer en un fichier JSON, rappel mensuel ;
 //   - univers-securite  partage « tout ou rien » du sport, réglé dans Forme › Réglages,
@@ -9648,9 +9723,9 @@ const Prefs = {
 // (1) Univers graphiques
 // ---------------------------------------------------------------------------
 const UNIVERS = [
-  { id: 'classique', nom: 'Classique', famille: 'Pop gourmand', fond: '#fff3d1', polices: 'Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800',
-    texte: 'Vanille, fraise et mangue, contours épais et boutons en relief : l\'appli telle que tu la connais.', policesNoms: 'Baloo 2 et Nunito',
-    ideal: 'garder ses repères.' },
+  { id: 'ferme', nom: 'Corps de ferme', famille: 'Cuisine de ferme · sobre', fond: '#F6F3EE', polices: 'Young+Serif&family=Rubik:wght@400;500;600',
+    texte: 'La pierre du sol, l\'évier en émail, la braise et les plantes : chaque partie de la maison a sa matière, sans fioritures.', policesNoms: 'Young Serif et Rubik',
+    ideal: 'tous les jours ; chaleureux et calme.' },
   { id: 'carnet', nom: 'Carnet de bord', famille: 'Papeterie · bullet journal', fond: '#FAFAF6', polices: 'Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700',
     texte: 'La semaine s\'écrit comme dans un carnet à spirale : papier pointé, stylo bille bleu, surligneur jaune et bouts de ruban adhésif.', policesNoms: 'Gochi Hand et Atkinson Hyperlegible',
     ideal: 'les listes, les cases à cocher, l\'agenda tenu à la main.' },
@@ -9670,11 +9745,11 @@ const UNIVERS = [
 const universDe = (id) => UNIVERS.find((u) => u.id === id) || UNIVERS[0];
 const universValide = (id) => UNIVERS.some((u) => u.id === id);
 const policesUrl = (u) => `https://fonts.googleapis.com/css2?family=${u.polices}&display=swap`;
-const universActuel = () => universDe(document.documentElement?.dataset?.univers || 'classique').id;
+const universActuel = () => universDe(document.documentElement?.dataset?.univers || 'ferme').id;
 
 // Ajoute une seule fois la feuille Google Fonts d'un univers (hors ligne : les polices de secours prennent le relais).
 function chargerPolices(u) {
-  if (u.id === 'classique' || !document.head) return;
+  if (!document.head) return;
   const id = `us-polices-${u.id}`;
   if (document.getElementById?.(id)) return;
   const l = document.createElement('link');
@@ -9684,14 +9759,15 @@ function chargerPolices(u) {
 function appliquerUnivers(id) {
   const u = universDe(id);
   const html = document.documentElement;
-  if (u.id === 'classique') delete html.dataset.univers; else html.dataset.univers = u.id;
+  html.dataset.univers = u.id;
   chargerPolices(u);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', u.fond);
   store.set('univers', u.id); // affichage immédiat au prochain lancement, avant la connexion
   return u.id;
 }
 // Dès le chargement du script : le dernier univers connu sur cet appareil, sans attendre le réseau.
-appliquerUnivers(store.get('univers', 'classique'));
+// L'ancien « Classique » (style bande dessinée) a été retiré : un choix inconnu revient à Corps de ferme.
+appliquerUnivers(store.get('univers', 'ferme'));
 
 const vignette = (u, actuel) => `<li><button type="button" class="us-apercu" data-uapercu="${u.id}" data-act="univers-choisir" data-id="${u.id}" aria-pressed="${u.id === actuel}" aria-label="Univers ${esc(u.nom)}${u.id === actuel ? ' (choisi)' : ''}">
   <span class="us-apercu-nom">${esc(u.nom)}</span>

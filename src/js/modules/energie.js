@@ -234,9 +234,9 @@ function detailJour(iso) {
 
 Modules.register({
   id: 'energie',
-  onglet: 'energie',
+  onglet: 'plus',
   segment: 'Énergie',
-  ordre: 10,
+  ordre: 7,
   icone: ICO,
   description: 'Consommation d\'électricité (compteur Linky)',
   libelle: 'Énergie',
