@@ -1,8 +1,7 @@
 /* Service worker Tribu : ouverture hors ligne, cache des fichiers de l'app, notifications push. */
-const CACHE = 'tt-shell-v9';
-const SHELL = ['./', './index.html', './forme-data.js', './manifest.webmanifest', './aliments.json', './plats.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js',
-  'https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js'];
+const CACHE = 'tt-shell-v10';
+const SHELL = ['./', './index.html', './forme-data.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))).then(() => self.skipWaiting()));
@@ -25,11 +24,11 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Données (Supabase, Open Food Facts, Open Prices) : réseau uniquement, jamais mises en cache ici.
+  // Données (Supabase, Open Prices) : réseau uniquement, jamais mises en cache ici.
   if (!isShell(url) && !sameOriginPage(req) && !/cdn\.jsdelivr\.net/.test(url.host)) return;
   if (url.pathname.endsWith('version.json')) return;
   const key = req.mode === 'navigate' ? './index.html' : req.url.split('?')[0];
-  const big = /(aliments|plats)\.json$/.test(url.pathname) || /cdn\.jsdelivr\.net/.test(url.host);
+  const big = /cdn\.jsdelivr\.net/.test(url.host);
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(key);

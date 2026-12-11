@@ -66,7 +66,7 @@ function serve(root, port) {
 
 function runUnit() {
   console.log('\n== Tests unitaires ==');
-  const r = spawnSync(process.execPath, ['--test', ...(grep ? ['--test-name-pattern', grep] : []), path.join(__dirname, 'unit')], { stdio: 'inherit' });
+  const r = spawnSync(process.execPath, ['--test', ...(grep ? ['--test-name-pattern', grep] : []), ...fs.readdirSync(path.join(__dirname, 'unit')).filter((f) => f.endsWith('.test.js')).sort().map((f) => path.join(__dirname, 'unit', f))], { stdio: 'inherit' });
   return r.status === 0;
 }
 

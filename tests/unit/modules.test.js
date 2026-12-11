@@ -1,4 +1,4 @@
-// Registre des modules, navigation à 5 onglets, points d'extension (Accueil, Agenda, bouton « + ») et analyse de phrase.
+// Registre des modules, navigation à 5 onglets, points d'extension (sources, Agenda, bouton « + ») et analyse de phrase.
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const app = require('./_app');
@@ -10,39 +10,38 @@ describe('registre des modules', () => {
   test('tous les modules de src/js/modules/ sont chargés et enregistrés sous leur nom de fichier', () => {
     for (const id of fichiersModules()) assert.ok(app.Modules.get(id), `module ${id} absent du registre`);
   });
-  test('5 onglets, dans l\'ordre Accueil · Famille · Cuisine · Forme · Plus', () => {
-    assert.deepEqual(plain(app.ONGLETS.map((o) => o.id)), ['accueil', 'famille', 'cuisine', 'forme', 'plus']);
+  test('5 onglets, dans l\'ordre Poêle · Énergie · Cuisine · Famille · Plus', () => {
+    assert.deepEqual(plain(app.ONGLETS.map((o) => o.id)), ['poele', 'energie', 'cuisine', 'famille', 'plus']);
   });
   test('segments de chaque onglet', () => {
     const seg = (o) => plain(app.Modules.vues(o).map((m) => m.id));
-    // Accueil s'ouvre sur la famille ; Famille et Cuisine tiennent en 4 sous-menus (Carnet dans Plus, Batch masqué par défaut).
-    assert.deepEqual(seg('accueil'), ['accueil-famille', 'aujourdhui', 'suivi']);
+    assert.deepEqual(seg('poele'), ['poele']);
+    assert.deepEqual(seg('energie'), ['energie']);
+    assert.deepEqual(seg('cuisine'), ['planning', 'courses']);
     assert.deepEqual(seg('famille'), ['agenda', 'taches']);
-    assert.deepEqual(seg('cuisine'), ['planning', 'courses', 'recettes', 'scan']);
-    assert.deepEqual(seg('forme'), ['forme']);
-    assert.deepEqual(seg('plus'), ['energie', 'reglages', 'univers', 'notifications', 'monsieur-cuisine', 'securite', 'sauvegarde']);
-    app.Modules.masquer('batch', false);
-    try { assert.deepEqual(seg('cuisine'), ['planning', 'courses', 'recettes', 'batch', 'scan']); } finally { app.Modules.masquer('batch', true); }
+    assert.deepEqual(seg('plus'), ['forme', 'reglages', 'univers', 'notifications', 'monsieur-cuisine', 'securite', 'sauvegarde']);
   });
   test('chaque écran a un rendu ou une action d\'ouverture', () => {
     for (const m of app.Modules.liste) assert.ok(m.rendu || m.ouvrir, `${m.id} sans rendu ni ouvrir`);
   });
-  test('résolution d\'un onglet vers un écran ; écran inconnu → Ma journée', () => {
+  test('résolution d\'un onglet vers un écran ; écran inconnu ou retiré → Poêle', () => {
     assert.equal(app.Nav.resoudre('cuisine'), 'planning');
     assert.equal(app.Nav.resoudre('famille'), 'agenda');
+    assert.equal(app.Nav.resoudre('energie'), 'energie');
+    assert.equal(app.Nav.resoudre('forme'), 'forme');
     assert.equal(app.Nav.resoudre('plus'), 'plus');
-    app.Modules.masquer('batch', false);
-    try { assert.equal(app.Nav.resoudre('batch'), 'batch'); } finally { app.Modules.masquer('batch', true); }
-    assert.equal(app.Nav.resoudre('accueil'), 'accueil-famille');
-    assert.equal(app.Nav.resoudre('nimporte'), 'aujourdhui');
+    for (const ancien of ['aujourdhui', 'suivi', 'recettes', 'scan', 'batch', 'accueil', 'nimporte']) assert.equal(app.Nav.resoudre(ancien), 'poele', ancien);
   });
-  test('batch masquable : masqué, il disparaît des segments et l\'onglet retombe sur Repas', () => {
-    app.Modules.masquer('batch', true);
+  test('écran d\'attente du Poêle : remplacé dès qu\'un module s\'enregistre dans l\'onglet', () => {
+    assert.ok(app.Modules.visible(app.Modules.get('poele')));
+    app.Modules.register({ id: 'essai-poele', onglet: 'poele', segment: 'Mon poêle', ordre: 10, rendu: () => '' });
     try {
-      assert.ok(!app.Modules.vues('cuisine').some((m) => m.id === 'batch'));
-      assert.equal(app.Nav.resoudre('batch'), 'aujourdhui');
-    } finally { app.Modules.masquer('batch', false); }
-    assert.ok(app.Modules.vues('cuisine').some((m) => m.id === 'batch'));
+      assert.ok(!app.Modules.visible(app.Modules.get('poele')));
+      assert.deepEqual(plain(app.Modules.vues('poele').map((m) => m.id)), ['essai-poele']);
+    } finally {
+      app.Modules.liste.splice(app.Modules.liste.findIndex((m) => m.id === 'essai-poele'), 1);
+      delete app.Modules.par['essai-poele'];
+    }
   });
   test('enregistrement refusé : doublon, onglet inconnu, champ inconnu, action déjà prise', () => {
     assert.throws(() => app.Modules.register({ id: 'agenda', onglet: 'famille', rendu: () => '' }), /deux fois/);
@@ -106,8 +105,8 @@ describe('analyse de phrase libre', () => {
 });
 
 describe('bouton « + » : analyseurs', () => {
-  test('les 5 types sont proposés dans l\'ordre événement, tâche, article, repas, séance', () => {
-    assert.deepEqual(plain(app.AjoutRapide.TYPES.map(([t]) => t)), ['evenement', 'tache', 'article', 'repas', 'seance']);
+  test('les 4 types sont proposés dans l\'ordre événement, tâche, article, séance', () => {
+    assert.deepEqual(plain(app.AjoutRapide.TYPES.map(([t]) => t)), ['evenement', 'tache', 'article', 'seance']);
   });
   test('articles de courses : verbe, quantités, déterminants', () => {
     const r = plain(app.analyseArticles('acheter du lait, 6 œufs et de la farine'));
@@ -128,7 +127,7 @@ describe('bouton « + » : analyseurs', () => {
     const ctx = { maintenant: new Date(2026, 9, 21), membres: [] };
     assert.equal(app.AjoutRapide.analyser('acheter du pain', ctx)[0].type, 'article');
     assert.equal(app.AjoutRapide.analyser('30 min de course à pied', ctx)[0].type, 'seance');
-    assert.equal(app.AjoutRapide.analyser('j\'ai mangé une pomme', ctx)[0].type, 'repas');
+    assert.ok(!app.AjoutRapide.analyser('j\'ai mangé une pomme', ctx).some((p) => p.type === 'repas'), 'plus de journal des repas');
     assert.equal(app.AjoutRapide.analyser('   ', ctx).length, 0);
   });
   test('un analyseur sans ouvrir() ou de type inconnu est refusé', () => {

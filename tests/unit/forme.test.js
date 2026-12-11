@@ -154,15 +154,6 @@ describe('suivi et intégration', () => {
     const vite = app.formeKcal({ type: 'course', sous: 'ef', duree_min: 60, fc_moy: 170 }, 80, { fc_repos: 50, fc_max: 190 });
     assert.ok(vite > lent);
   });
-  test('budget adaptatif : perte 50 %, maintien 100 %, règle modifiable, seulement les séances faites', () => {
-    assert.equal(app.formeBonus(400, 'perte'), 200);
-    assert.equal(app.formeBonus(400, 'maintien'), 400);
-    assert.equal(app.formeBonus(400, 'perte', { perte: 0.25 }), 100);
-    const m = { ...app.profiles.homme, objectif: 'perte' };
-    const base = app.needs(m, app.today).kcal;
-    app.state.activites = [{ member_id: m.id, date: app.isoDate(app.today), kind: 'seance', statut: 'fait', kcal: 500 }, { member_id: m.id, date: app.isoDate(app.today), kind: 'seance', statut: 'prevu', kcal: 900 }];
-    try { assert.equal(app.needs(m, app.today).kcal, base + 250); } finally { app.state.activites = []; }
-  });
 });
 
 test('noms d\'exercices : uniques, et détection des sauts indépendante du nom affiché', () => {

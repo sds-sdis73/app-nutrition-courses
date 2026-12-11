@@ -27,24 +27,14 @@ const FIXED_TIME = `${FIXED_DATE}T12:05:00`;
 
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(FIXTURES, name), 'utf8'));
 
-// Réponses fixes pour tout ce qui n'est pas Supabase : Open Food Facts, Open Prices, fonctions serveur optionnelles.
+// Réponses fixes pour tout ce qui n'est pas Supabase : Open Prices, fonctions serveur optionnelles.
 async function setupRoutes(page, overrides = {}) {
   const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-  await page.route((url) => url.hostname === 'world.openfoodfacts.org', (route) => {
-    const u = new URL(route.request().url());
-    const m = u.pathname.match(/\/product\/(\d+)\.json/);
-    if (m) {
-      const file = path.join(FIXTURES, `off-${m[1]}.json`);
-      return json(route, fs.existsSync(file) ? fixture(`off-${m[1]}.json`) : { status: 0, status_verbose: 'product not found' });
-    }
-    return json(route, { count: 0, page: 1, products: [] });
-  });
   await page.route((url) => url.hostname === 'prices.openfoodfacts.org', (route) => json(route, { items: [], total: 0 }));
-  await page.route((url) => /\/functions\/v1\/(import-recipe|prix-coursesu|send-reminders)$/.test(url.pathname), (route) => {
+  await page.route((url) => /\/functions\/v1\/(prix-coursesu|send-reminders)$/.test(url.pathname), (route) => {
     const fn = route.request().url().split('/').pop();
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
     if (overrides[fn]) return json(route, overrides[fn]);
-    if (fn === 'import-recipe') return json(route, fixture('import-recipe.json'));
     if (fn === 'prix-coursesu') return json(route, { price: null, reason: 'test' });
     return json(route, { ok: true, sent: 0 });
   });
@@ -86,58 +76,29 @@ async function ensureSeed(page) {
   return page.evaluate(async () => {
     const out = {};
     if (!state.members.length) {
-      const base = { evite: [], objectif_kcal_actives: 300, objectif_eau_ml: null, kcal_perso: null };
+      const base = { evite: [] };
       await Data.saveMember({ ...base, nom: 'Antoine', sexe: 'H', naissance: '1990-05-10', poids_kg: 80, taille_cm: 180, activite: 'modere', objectif: 'maintien', ordre: 0 });
       await Data.saveMember({ ...base, nom: 'Julie', sexe: 'F', naissance: '1992-03-02', poids_kg: 62, taille_cm: 165, activite: 'leger', objectif: 'maintien', ordre: 1 });
       await Data.saveMember({ ...base, nom: 'Léa', sexe: 'F', naissance: '2016-09-15', poids_kg: 28, taille_cm: 128, activite: 'modere', objectif: 'maintien', ordre: 2 });
       out.members = true;
     }
-    if (!state.recipes.length) { await seedRecipes(); out.recipes = true; }
-    const m = state.members[0];
-    if (!companionOf(m)) { await Data.saveCompagnon({ member_id: m.id, espece: 'renard', nom: 'Rouxy' }); out.compagnon = true; }
-    state.suiviMember = m.id; store.set('suiviMember', m.id);
     render();
     return out;
   });
 }
 
-// Remise à zéro des données de la semaine figée et des compteurs du compagnon (les recettes et membres restent).
+// Remise à zéro des données de la semaine figée (ajouts aux courses, « j'en ai déjà ») ; les membres restent.
 async function resetWeek(page) {
   await page.evaluate(async (FIXED_DATE) => {
     const f = foyer();
     const wk = isoDate(mondayOf(isoToDate(FIXED_DATE)));
-    const from = isoDate(addDays(isoToDate(wk), -8));
-    const to = isoDate(addDays(isoToDate(wk), 6));
     const del = async (t, q) => { const { error } = await q(db.from(t).delete().eq('foyer_id', f)); if (error) throw error; };
-    await del('journal', (q) => q.gte('date', from).lte('date', to));
-    await del('hydratation', (q) => q.gte('date', from).lte('date', to));
-    await del('activites', (q) => q.gte('date', from).lte('date', to));
-    await del('bilans', (q) => q.gte('date', from).lte('date', to));
-    await del('gains', (q) => q.gte('date', from).lte('date', to));
     await del('courses_ajouts', (q) => q.eq('week', wk));
-    await del('courses_coches', (q) => q.eq('week', wk));
-    await del('restes', (q) => q);
     await del('placards', (q) => q.eq('type', 'stock'));
-    await del('aliments_favoris', (q) => q);
-    await del('produits_perso', (q) => q);
-    await del('historique_scans', (q) => q);
-    // Planning de la semaine figée : uniquement le dîner du mercredi (salade de quinoa).
-    await del('planning_repas', (q) => q.eq('week', wk));
-    const salad = state.recipes.find((r) => /quinoa/i.test(r.title)) || state.recipes[0];
-    const row = { ...own(), week: wk, day: 2, slot: 'soir', recipe_id: salad.id, servings: 3, eaters: null, guests: 0, reste_id: null };
-    const { error } = await db.from('planning_repas').upsert(row, { onConflict: 'foyer_id,week,day,slot' });
-    if (error) throw error;
-    for (const m of state.members) {
-      const c = companionOf(m);
-      if (c) await Data.saveCompagnon({ ...c, coquillages: 100, serie: 0, meilleure_serie: 0, accessoires: [], fond: 'jardin', friandises: 0, messages: true });
-    }
-    for (const k of Object.keys(localStorage)) if (/^(bilanShown:|caresses:|queue$|op:|alt:|hiddenAlts|camExplained)/.test(k)) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (/^(queue$|op:)/.test(k)) localStorage.removeItem(k);
     state.week = mondayOf(isoToDate(FIXED_DATE));
-    state.day = isoToDate(FIXED_DATE);
-    state.suiviMember = state.members[0].id;
     await Data.loadAll();
     await Data.loadWeek();
-    Pet.queue = [];
     render();
   }, FIXED_DATE);
   await page.waitForTimeout(300);

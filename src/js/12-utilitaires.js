@@ -44,3 +44,6 @@ function fmtNum(n) {
   return String(r).replace('.', ',');
 }
 
+const isoToDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const memberById = (id) => state.members.find((m) => m.id === id);

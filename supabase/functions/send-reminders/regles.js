@@ -6,24 +6,19 @@
 // Types de notifications, dans l'ordre de l'écran Plus › Notifications.
 // defaut : valeur quand la personne n'a encore rien choisi (« peu de notifications, regroupées »).
 export const TYPES_NOTIF = [
-  { type: 'briefing', groupe: 'famille', libelle: 'Briefing du soir', description: 'Demain pour chacun : qui dépose qui, repas, événements, tâches, séance.', defaut: true },
   { type: 'evenements', groupe: 'famille', libelle: 'Rappels d\'événements', description: 'Avant chaque événement de l\'agenda qui te concerne.', defaut: true },
   { type: 'taches', groupe: 'famille', libelle: 'Tâches', description: 'Une tâche t\'est confiée, est faite, ou arrive à échéance.', defaut: true },
   { type: 'agenda_modifs', groupe: 'famille', libelle: 'Modifications de l\'agenda', description: 'Quelqu\'un d\'autre ajoute, déplace ou supprime un événement.', defaut: false },
   { type: 'courses_modif', groupe: 'cuisine', libelle: 'Liste de courses modifiée', description: 'Quelqu\'un ajoute des articles pendant que tu fais les courses.', defaut: false },
   { type: 'courses', groupe: 'cuisine', libelle: 'Liste de courses prête', description: 'Le jour et l\'heure de ton choix.', defaut: true },
-  { type: 'planning', groupe: 'cuisine', libelle: 'Semaine à planifier', description: 'Vendredi 18 h, si la semaine prochaine est encore vide.', defaut: true },
-  { type: 'batch', groupe: 'cuisine', libelle: 'Batch cooking', description: 'Samedi 18 h, la session du lendemain.', defaut: true },
-  { type: 'congel', groupe: 'cuisine', libelle: 'Sortir du congélateur', description: 'La veille à 19 h, pour un reste prévu le lendemain.', defaut: true },
   { type: 'seance', groupe: 'forme', libelle: 'Séances', description: 'Une heure avant chaque séance prévue.', defaut: true },
   { type: 'dispos', groupe: 'forme', libelle: 'Dispos du dimanche', description: 'Dimanche 18 h, coche tes disponibilités de la semaine.', defaut: true },
-  { type: 'bilan', groupe: 'forme', libelle: 'Bilan du soir', description: '20 h, le bilan de la journée avec ton compagnon.', defaut: true },
 ];
 
 // Réglages par défaut d'une personne (table notif_prefs).
 export const PREFS_DEFAUT = {
   silence_actif: true, silence_debut: 22, silence_fin: 7, // heures de silence : de 22 h à 7 h
-  briefing_heure: 19, rappel_min: 60, regrouper: true, courses_day: 5, courses_hour: 9,
+  rappel_min: 60, regrouper: true, courses_day: 5, courses_hour: 9,
 };
 
 const bool = (v) => (typeof v === 'boolean' ? v : null);
@@ -46,7 +41,6 @@ export function prefsEffectives(ligne, ancien) {
     silence_actif: bool(l.silence_actif) ?? PREFS_DEFAUT.silence_actif,
     silence_debut: entier(l.silence_debut, 0, 23, PREFS_DEFAUT.silence_debut),
     silence_fin: entier(l.silence_fin, 0, 23, PREFS_DEFAUT.silence_fin),
-    briefing_heure: entier(l.briefing_heure, 0, 23, PREFS_DEFAUT.briefing_heure),
     rappel_min: entier(l.rappel_min, 0, 24 * 60, PREFS_DEFAUT.rappel_min),
     regrouper: bool(l.regrouper) ?? PREFS_DEFAUT.regrouper,
     courses_day: entier(l.courses_day ?? a.courses_day, 0, 6, PREFS_DEFAUT.courses_day),
@@ -89,60 +83,3 @@ export function regrouper(messages, actif = true) {
   return [{ title: `Tribu · ${messages.length} nouvelles`, body, url: messages[0].url || './', tag: 'groupe' }];
 }
 
-// ---------------------------------------------------------------------------
-// Briefing du soir : composé à partir d'éléments déjà classés.
-// elements : [{ type: 'trajet'|'evenement'|'tache'|'repas'|'seance', titre, heure?, membres?: [id], pour?: [id], sens?: 'depot'|'retour', creneau? }]
-// membres : [{ id, nom }] ; moi : id du membre de la personne (ou null pour la vue famille).
-// ---------------------------------------------------------------------------
-const ICONES = { trajet: '🚗', evenement: '📅', tache: '✅', repas: '🍽️', seance: '🏃' };
-const ORDRE = { trajet: 0, evenement: 1, seance: 2, tache: 3, repas: 4 };
-export const heureFr = (h) => { if (!h) return ''; const [hh, mm] = String(h).split(':'); return `${Number(hh)} h${mm && mm !== '00' ? ` ${mm}` : ''}`; };
-const nomsDe = (ids, membres) => (ids || []).map((id) => membres.find((m) => m.id === id)?.nom).filter(Boolean);
-const liste = (noms) => (noms.length < 2 ? noms.join('') : `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}`);
-
-// Phrase d'un élément dans le groupe du membre `chez` : « dépose Léa à 8 h 30 », « Dentiste à 14 h ».
-function phrase(e, membres, chez = null) {
-  const a = e.heure ? ` à ${heureFr(e.heure)}` : '';
-  if (e.type === 'trajet') {
-    const enfants = liste(nomsDe(e.pour, membres));
-    const verbe = e.sens === 'retour' ? 'récupère' : 'dépose';
-    const qui = liste(nomsDe((e.membres || []).filter((id) => id !== chez), membres));
-    if (!(e.membres || []).length) return `${e.sens === 'retour' ? 'Retour' : 'Dépôt'}${enfants ? ` de ${enfants}` : ''}${a} : personne n'est désigné`;
-    return `${qui ? `${qui} ` : ''}${verbe}${enfants ? ` ${enfants}` : ''}${a}`;
-  }
-  if (e.type === 'repas') return `${({ midi: 'Midi', soir: 'Soir', matin: 'Matin' })[e.creneau] || 'Au menu'} : ${e.titre}`;
-  return `${e.titre}${a}`;
-}
-
-export function composerBriefing({ elements = [], membres = [], moi = null } = {}) {
-  const tri = (x, y) => (x.heure || '99:99').localeCompare(y.heure || '99:99') || ORDRE[x.type] - ORDRE[y.type];
-  const vus = new Set();
-  const uniques = elements.filter((e) => { const k = `${e.type}|${e.titre}|${e.heure || ''}|${(e.membres || []).join(',')}`; if (vus.has(k)) return false; vus.add(k); return true; });
-  const groupes = [];
-  const pris = new Set();
-  // Un groupe par membre, dans l'ordre du foyer (le membre « moi » d'abord) ; les éléments sans membre vont au foyer.
-  const ordre = moi ? [...membres.filter((m) => m.id === moi), ...membres.filter((m) => m.id !== moi)] : membres;
-  for (const m of ordre) {
-    const siens = uniques.filter((e) => e.type !== 'repas' && !pris.has(e) && ((e.membres || []).includes(m.id) || (e.type === 'trajet' && !(e.membres || []).length && (e.pour || []).includes(m.id))));
-    siens.forEach((e) => pris.add(e));
-    if (siens.length) groupes.push({ membre: { id: m.id, nom: m.nom }, lignes: siens.sort(tri).map((e) => ({ type: e.type, icone: ICONES[e.type] || '•', heure: e.heure || null, texte: phrase(e, membres, m.id) })) });
-  }
-  const reste = uniques.filter((e) => !pris.has(e)).sort(tri);
-  if (reste.length) groupes.push({ membre: null, lignes: reste.map((e) => ({ type: e.type, icone: ICONES[e.type] || '•', heure: e.heure || null, texte: phrase(e, membres) })) });
-  const nb = groupes.reduce((t, g) => t + g.lignes.length, 0);
-  return { groupes, nb, resume: resumeBriefing(groupes, moi) };
-}
-
-// Texte court de la notification : d'abord ce qui me concerne, puis le reste du foyer.
-export function resumeBriefing(groupes, moi = null) {
-  if (!groupes.length) return 'Rien de prévu demain : une journée tranquille.';
-  const parts = [];
-  for (const g of groupes) {
-    const textes = g.lignes.map((l) => l.texte);
-    if (!g.membre) parts.push(textes.join(' · '));
-    else if (g.membre.id === moi) parts.unshift(`Toi : ${textes.join(' · ')}`);
-    else parts.push(`${g.membre.nom} : ${textes.join(' · ')}`);
-  }
-  const t = parts.join('\n');
-  return t.length > 300 ? `${t.slice(0, 297)}…` : t;
-}

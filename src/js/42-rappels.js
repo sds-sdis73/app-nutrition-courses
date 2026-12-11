@@ -2,7 +2,7 @@
 // Rappels (Web Push)
 // ---------------------------------------------------------------------------
 const VAPID_PUBLIC = 'BGtcjD-H4BoUOSKDxhxrXqjtVqj6m8JHnqBbcOv3kK-BUTulfwV9ewxlZsF8oKogOEKtFFfZhehR6XtzDA8_5rw';
-const PUSH_DEFAULTS = { batch: true, congel: true, courses: true, courses_day: 5, courses_hour: 9, planning: true, bilan: true, seance: true, dispos: true };
+const PUSH_DEFAULTS = { courses: true, courses_day: 5, courses_hour: 9, seance: true, dispos: true };
 const Push = {
   supported: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
   standaloneHint: () => /iPhone|iPad/.test(navigator.userAgent) && !window.navigator.standalone && !matchMedia('(display-mode: standalone)').matches,
@@ -51,10 +51,6 @@ function openRappels() {
       : `${Push.standaloneHint() ? '<p class="small warn">Sur iPhone, les rappels fonctionnent uniquement quand l\'app est installée sur l\'écran d\'accueil (Partager › Sur l\'écran d\'accueil), puis ouverte depuis son icône.</p>' : ''}
       <label class="check" style="display:flex;min-height:48px"><input type="checkbox" data-x="on" ${on ? 'checked' : ''}><span class="grow"><b>Rappels sur cet appareil</b><br><span class="muted small">Notifications même quand l'app est fermée.</span></span></label>
       ${on ? `<div class="ntable">
-        <label class="check" style="display:flex;padding:6px 0"><input type="checkbox" data-p="batch" ${pr.batch ? 'checked' : ''}><span class="grow">Samedi 18 h : session batch cooking du lendemain</span></label>
-        <label class="check" style="display:flex;padding:6px 0"><input type="checkbox" data-p="congel" ${pr.congel ? 'checked' : ''}><span class="grow">La veille à 19 h : sortir un reste du congélateur</span></label>
-        <label class="check" style="display:flex;padding:6px 0"><input type="checkbox" data-p="planning" ${pr.planning ? 'checked' : ''}><span class="grow">Vendredi 18 h : semaine prochaine encore vide</span></label>
-        <label class="check" style="display:flex;padding:6px 0"><input type="checkbox" data-p="bilan" ${pr.bilan !== false ? 'checked' : ''}><span class="grow">20 h : bilan du soir avec mon compagnon</span></label>
         <label class="check" style="display:flex;padding:6px 0"><input type="checkbox" data-p="seance" ${pr.seance !== false ? 'checked' : ''}><span class="grow">Forme : 1 h avant chaque séance prévue</span></label>
         <label class="check" style="display:flex;padding:6px 0"><input type="checkbox" data-p="dispos" ${pr.dispos !== false ? 'checked' : ''}><span class="grow">Forme : dimanche 18 h, saisir mes dispos de la semaine</span></label>
         <label class="check" style="display:flex;padding:6px 0"><input type="checkbox" data-p="courses" ${pr.courses ? 'checked' : ''}><span class="grow">Liste de courses prête</span></label>

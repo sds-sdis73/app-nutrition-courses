@@ -88,7 +88,7 @@ const Foyer = {
     await this.migrate(f.id);
   },
   async migrate(fid) {
-    const res = await Promise.all([T.recipes, T.plan, T.scans, T.links, T.checks, T.extras, T.members, T.journal]
+    const res = await Promise.all([T.links, T.extras, T.members]
       .map((t) => db.from(t).update({ foyer_id: fid }).eq('user_id', me()).is('foyer_id', null)));
     res.forEach((r, i) => { if (r.error) console.warn('migration', i, r.error); });
     const { data: s } = await db.from(T.settings).select('user_id').eq('foyer_id', fid).maybeSingle();
@@ -133,20 +133,20 @@ function openFoyerComptes() {
         <div class="muted small">Code d'invitation du foyer</div>
         <div class="row"><b style="font-size:26px;letter-spacing:.12em;font-variant-numeric:tabular-nums" class="grow">${esc(f.code_invitation)}</b>
           <button class="btn small" data-x="share">${ICON.share} Partager</button></div>
-        <p class="muted small" style="margin:6px 0 0">Un proche crée son compte, puis saisit ce code dans Paramètres › Mon foyer › Rejoindre : il verra et modifiera les mêmes recettes, planning et courses.</p>
+        <p class="muted small" style="margin:6px 0 0">Un proche crée son compte, puis saisit ce code dans Paramètres › Mon foyer › Rejoindre : il verra et modifiera le même agenda, les mêmes tâches, repas et courses.</p>
       </div>
       ${admin ? `<form class="row" data-form="foyer-nom" style="margin-bottom:12px"><input class="input grow" name="nom" value="${esc(f.nom)}" maxlength="60" aria-label="Nom du foyer"><button class="btn">Renommer</button></form>` : ''}
       <label class="field" style="margin-bottom:12px"><span>Je suis…</span><select class="input" data-x="me" ${verrouMoi ? 'disabled' : ''}>
         <option value="">— non précisé —</option>${state.members.map((m) => `<option value="${m.id}" ${state.compte?.member_id === m.id ? 'selected' : ''} ${pris.has(m.id) ? 'disabled' : ''}>${esc(m.nom)}${pris.has(m.id) ? ' (déjà relié)' : ''}</option>`).join('')}</select>
-        <span class="muted small" style="font-weight:400">${verrouMoi ? 'Pour corriger ce choix, demande à un administrateur du foyer : il protège les surprises (envies de cadeaux).' : 'Le suivi et le journal s\'ouvrent sur ce membre. Un seul choix : ensuite, seul un administrateur peut le corriger.'}</span></label>
+        <span class="muted small" style="font-weight:400">${verrouMoi ? 'Pour corriger ce choix, demande à un administrateur du foyer : il protège les surprises (envies de cadeaux).' : 'Forme et les tâches s\'ouvrent sur ce membre. Un seul choix : ensuite, seul un administrateur peut le corriger.'}</span></label>
       <div class="ntable"><div class="nt-title">Comptes du foyer</div>${comptes}</div>
       <details class="ndetails"><summary>Rejoindre un autre foyer</summary>
         <p class="muted small">Vos données actuelles resteront dans votre foyer actuel. Saisissez le code reçu :</p>
         <form class="row" data-form="join"><input class="input grow" name="code" placeholder="Code à 8 caractères" maxlength="10" autocapitalize="characters" required><button class="btn primary">Rejoindre</button></form></details>
       <details class="ndetails" data-supprimer><summary>Supprimer mon compte</summary>
         ${(state.comptes || []).some((c) => c.user_id !== me())
-          ? `<p class="small">Votre compte et vos réglages personnels (notifications, appareils) seront supprimés. <b>Le foyer continue</b> pour les autres comptes, avec tout ce qui a été saisi : recettes, planning, agenda, photos, messages…</p>`
-          : `<p class="small">Vous êtes le dernier compte de ce foyer : <b>le foyer et toutes ses données seront supprimés</b> (recettes, planning, agenda, carnet, photos, messages, suivi…). Pensez à exporter vos données avant (Paramètres › Exporter).</p>`}
+          ? `<p class="small">Votre compte et vos réglages personnels (notifications, appareils) seront supprimés. <b>Le foyer continue</b> pour les autres comptes, avec tout ce qui a été saisi : courses, agenda, tâches, forme…</p>`
+          : `<p class="small">Vous êtes le dernier compte de ce foyer : <b>le foyer et toutes ses données seront supprimés</b> (courses, agenda, tâches, forme, énergie…). Pensez à faire une sauvegarde avant (Plus › Sauvegarde).</p>`}
         <form class="stack" data-form="supprimer-compte"><label class="field"><span>Pour confirmer, écrivez SUPPRIMER</span><input class="input" name="confirmation" autocomplete="off" autocapitalize="characters" required></label>
           <button class="btn danger block">Supprimer définitivement mon compte</button></form>
         <p class="muted small">C'est irréversible.</p></details>`;
@@ -230,14 +230,13 @@ async function onSession(session) {
   state.user = user;
   state.loaded = false;
   Object.assign(state, { foyer: null, compte: null, comptes: [], recipes: [], links: {}, scans: [], plan: [], checks: {}, extras: [], members: [], journal: [], moving: null });
-  if (!user) { Pet.stop(); state.forme = Forme.blank(); renderAuth(); return; }
+  if (!user) { state.forme = Forme.blank(); renderAuth(); return; }
   document.body.classList.remove('logged-out');
   $('#main').innerHTML = '<div class="spinner"></div>';
   try {
     await Foyer.ensure();
     store.set(`cache:user:${user.id}`, { foyer: state.foyer, compte: state.compte });
-    await Promise.all([Data.loadAll(), CQ.load().catch((e) => console.warn('Ciqual', e))]);
-    if (state.compte?.member_id && !memberById(state.suiviMember)) state.suiviMember = state.compte.member_id;
+    await Data.loadAll();
     await Data.loadWeek();
     state.offline = false;
     if (await Queue.flush().catch(() => 0)) await Data.loadWeek();
@@ -247,16 +246,10 @@ async function onSession(session) {
     await Modules.charger(true, { horsLigne: false });
     state.loaded = true;
     demanderMagasinSiBesoin();
-    const qs = new URLSearchParams(location.search);
     const hash = location.hash.replace('#', '');
     // Lien direct vers un écran (#planning, #agenda…) ou un onglet (#cuisine).
     if (hash && (Modules.get(hash) || ONGLETS.some((o) => o.id === hash))) { state.tab = Nav.resoudre(hash); history.replaceState(null, '', location.pathname); }
-    const urlAction = qs.get('action');
-    if (urlAction) history.replaceState(null, '', location.pathname);
     render();
-    runUrlAction(urlAction);
-    evaluateYesterday().catch((e) => console.warn('bilan', e)).finally(() => Rewards.daily().catch(() => {}));
-    Pet.start();
   } catch (err) {
     // Hors ligne : on repart du dernier chargement connu.
     const cu = store.get(`cache:user:${user.id}`, null);
@@ -264,7 +257,6 @@ async function onSession(session) {
       Object.assign(state, cu);
       if (Offline.restoreAll()) {
         Offline.restoreWeek();
-        CQ.load().catch(() => {});
         Forme.load(true).catch(() => {});
         Modules.charger(false, { horsLigne: true }).catch(() => {});
         state.offline = true;
