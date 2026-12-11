@@ -3,7 +3,7 @@
 //     (la température se règle dans l'onglet Poêle › Programme). Lu au relais avec ?max=1200 : le relais relève
 //     déjà le poêle toutes les 15 min, donc l'Accueil ne le réveille pas, sauf si le dernier relevé a plus de 20 min.
 //     Relu au plus une fois par minute, seulement quand l'Accueil est affiché et l'appli au premier plan.
-//  2. Énergie : la consommation d'hier (tuile du module energie).
+//  2. Énergie : la consommation d'hier (tuile du module energie, rangé dans Plus ; la carte ouvre le détail).
 //  3. Repas du jour : le planning Monsieur Cuisine du jour (ou du prochain jour prévu).
 //  4. Tâches à faire : en retard et du jour, cochables d'ici.
 // Le code de la maison n'est demandé qu'ici, une fois par appareil, et gardé sur l'appareil (module poele-edilkamin).
@@ -138,7 +138,7 @@ function cartePoele() {
 function carteEnergie() {
   const m = Modules.get('energie');
   const r = m?.resume?.();
-  const tete = entete(ONGLETS.find((o) => o.id === 'energie')?.icone || '', 'Énergie', 'energie');
+  const tete = entete(m?.icone || '', 'Énergie', 'energie');
   if (!r) return `<section class="card acc-carte">${tete}<p class="muted">Compteur Linky pas encore relié, ou pas encore de relevé.</p></section>`;
   return `<section class="card acc-carte">${tete}<p class="small muted acc-sous">${esc(r.titre)}</p>
     <div class="acc-gros">${esc(r.valeur)}</div>${r.detail ? `<p class="small muted">${esc(r.detail)}</p>` : ''}</section>`;

@@ -1144,8 +1144,8 @@ h1, h2, h3, .sheet-head h2, .section-title, .tl-head { font-weight: 800; letter-
 .btn[style*="border:0"]:active, .btn[style*="border: 0"]:active { transform: none; }
 .logo.logo-img { background: none; padding: 0; overflow: hidden; border: 2px solid var(--ink); box-shadow: 0 4px 0 var(--ink); }
 .logo.logo-img img { width: 100%; height: 100%; display: block; }
-/* Navigation à 6 onglets, segments, menu « Plus », bouton « + » et écrans « Bientôt ici » */
-.tabbar { grid-template-columns: repeat(6, 1fr); }
+/* Navigation à 5 onglets, segments, menu « Plus », bouton « + » et écrans « Bientôt ici » */
+.tabbar { grid-template-columns: repeat(5, 1fr); }
 .tabbar button { font-size: 11px; gap: 3px; }
 .tabbar button span { display: block; }
 .segbar {
@@ -3697,7 +3697,7 @@ Forme.install = function install() {
 // ---------------------------------------------------------------------------
 const APP_NAME = 'Tribu';
 // À incrémenter à chaque publication, avec la même valeur dans version.json.
-const APP_VERSION = '2026-12-11.2';
+const APP_VERSION = '2026-12-11.3';
 const SUPABASE_URL = 'https://svugddkrptqpjmywhorb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2dWdkZGtycHRxcGpteXdob3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5MjU5NDgsImV4cCI6MjEwODUwMTk0OH0.63RETgf7rbVMquGV-7ooY3qn-Qf31uVCA3ZBfqBvFcI';
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -3937,7 +3937,6 @@ const Data = {
 const ONGLETS = [
   { id: 'accueil', libelle: 'Accueil', icone: I('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>') },
   { id: 'poele', libelle: 'Poêle', icone: I('<path d="M12 22c4 0 7-2.7 7-6.6 0-3.4-2.3-5.6-3.6-7.4-.4 1.6-1.3 2.8-2.6 3.4C13 8 11.6 5 9 2c0 3.6-4 6.6-4 11.4C5 19.3 8 22 12 22z"/><path d="M12 22c-1.7 0-3-1.2-3-3 0-1.6 1.2-2.6 2-3.6.4 1 1.1 1.6 2 1.8.3-.8.3-1.7 0-2.6 1.5 1 3 2.4 3 4.4 0 1.8-1.3 3-3 3z"/>') },
-  { id: 'energie', libelle: 'Énergie', icone: I('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>') },
   { id: 'cuisine', libelle: 'Cuisine', icone: I('<path d="M6 13.9A4 4 0 0 1 7.5 6a5 5 0 0 1 9 0A4 4 0 0 1 18 13.9V21H6z"/><path d="M6 17h12"/>') },
   { id: 'famille', libelle: 'Famille', icone: I('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>') },
   { id: 'plus', libelle: 'Plus', icone: I('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>') },
@@ -5601,7 +5600,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 //     (la température se règle dans l'onglet Poêle › Programme). Lu au relais avec ?max=1200 : le relais relève
 //     déjà le poêle toutes les 15 min, donc l'Accueil ne le réveille pas, sauf si le dernier relevé a plus de 20 min.
 //     Relu au plus une fois par minute, seulement quand l'Accueil est affiché et l'appli au premier plan.
-//  2. Énergie : la consommation d'hier (tuile du module energie).
+//  2. Énergie : la consommation d'hier (tuile du module energie, rangé dans Plus ; la carte ouvre le détail).
 //  3. Repas du jour : le planning Monsieur Cuisine du jour (ou du prochain jour prévu).
 //  4. Tâches à faire : en retard et du jour, cochables d'ici.
 // Le code de la maison n'est demandé qu'ici, une fois par appareil, et gardé sur l'appareil (module poele-edilkamin).
@@ -5736,7 +5735,7 @@ function cartePoele() {
 function carteEnergie() {
   const m = Modules.get('energie');
   const r = m?.resume?.();
-  const tete = entete(ONGLETS.find((o) => o.id === 'energie')?.icone || '', 'Énergie', 'energie');
+  const tete = entete(m?.icone || '', 'Énergie', 'energie');
   if (!r) return `<section class="card acc-carte">${tete}<p class="muted">Compteur Linky pas encore relié, ou pas encore de relevé.</p></section>`;
   return `<section class="card acc-carte">${tete}<p class="small muted acc-sous">${esc(r.titre)}</p>
     <div class="acc-gros">${esc(r.valeur)}</div>${r.detail ? `<p class="small muted">${esc(r.detail)}</p>` : ''}</section>`;
@@ -8049,9 +8048,9 @@ function detailJour(iso) {
 
 Modules.register({
   id: 'energie',
-  onglet: 'energie',
+  onglet: 'plus',
   segment: 'Énergie',
-  ordre: 10,
+  ordre: 7,
   icone: ICO,
   description: 'Consommation d\'électricité (compteur Linky)',
   libelle: 'Énergie',
