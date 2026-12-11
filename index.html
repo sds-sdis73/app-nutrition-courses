@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="fr" data-theme="light">
+<html lang="fr" data-theme="light" data-univers="lauze">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#fff3d1">
+<meta name="theme-color" content="#F7F5F1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Tribu">
@@ -1656,8 +1656,8 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
    Univers graphiques (Plus › Univers), écran de verrouillage (Plus › Sécurité),
    partage du sport et sauvegarde.
 
-   Un univers = un jeu de jetons posé sur <html data-univers="…">. Sans attribut :
-   l'univers « Classique » (Pop gourmand, src/css/10-theme.css) s'applique tel quel.
+   Un univers = un jeu de jetons posé sur <html data-univers="…">. L'univers par défaut est
+   « Lauze et mélèze » ; les styles de base (src/css/10-theme.css et 70-…) ne servent plus que de socle.
    Les mêmes jetons servent aux vignettes d'aperçu ([data-uapercu="…"]).
    Les contrastes (≥ 4,5:1) sont vérifiés par tests/unit/univers-securite.test.js,
    qui lit ce fichier : chaque couleur d'un univers est écrite ici en #RRGGBB.
@@ -1669,16 +1669,24 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
      (barre d'onglets), --u-icone (épaisseur du trait des icônes), --u-surligne (titres de section).
    ========================================================================== */
 
-/* ---------- Classique (copie des jetons de 10-theme.css, pour l'aperçu) ---------- */
-[data-uapercu="classique"] {
-  --bg: #fff3d1; --surface: #ffffff; --surface-2: #fff8e6; --text: #27233a; --ink: #27233a; --muted: #6e6680;
-  --border: #efd9a3; --primary: #dc3a3a; --primary-strong: #b52a2d; --primary-soft: #ffe1dc; --on-primary: #ffffff;
-  --mango: #ffd166; --mango-strong: #ffb703; --mango-soft: #fff0c2; --danger: #c4553f; --sage-light: #ff9e94; --mint: #06d6a0; --mint-soft: #d9f7e8; --sky: #3aa6ff;
-  --display: "Baloo 2", "Nunito", system-ui, sans-serif; --radius: 18px; --shadow: 0 4px 0 #f2c35b;
-  --u-texte: "Nunito", system-ui, sans-serif; --u-ligne: #27233a; --u-bord: 2px; --u-r-btn: 16px; --u-r-puce: 999px;
-  --u-sh-btn: 0 3px 0 #27233a; --u-motif: none; --u-motif-taille: auto; --u-w-titre: 800; --u-style-titre: normal; --u-ls-titre: 0;
+/* ---------- Lauze et mélèze : univers par défaut ----------
+   Matières de la maison savoyarde : blanc neige, gris lauze, bois de mélèze. Sobre et chaleureux.
+   Geste signature : la barre d'onglets pleine, gris lauze. Une seule couleur d'action : le brun mélèze. */
+:root[data-univers="lauze"], [data-uapercu="lauze"] {
+  /* Couleurs des membres (agenda, fil, briefing) : six teintes bien distinctes. */
+  --m1: #8A4B2A; --m2: #3C6FA8; --m3: #4F7A3A; --m4: #A23E6B; --m5: #6B4FA0; --m6: #7A6420;
+  --bg: #F7F5F1; --surface: #FFFFFF; --surface-2: #EFECE6; --text: #2B2F33; --ink: #2B2F33; --muted: #5F666C;
+  --border: #DEDAD3; --primary: #8A4B2A; --primary-strong: #73391D; --primary-soft: #F3E7DE; --on-primary: #FFFFFF; --sage-light: #C9A48D;
+  --mint: #3F7D4E; --mint-soft: #E3EFE6; --mango: #EADFC8; --mango-strong: #8A6420; --mango-soft: #F5EFE3; --sky: #3C6FA8;
+  --ring-track: #E6E2DB; --pop-shadow: #DEDAD3; --danger: #B3261E;
+  --display: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --shadow: 0 1px 2px rgba(43, 47, 51, .06); --radius: 14px;
+  --u-texte: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --u-ligne: #E3DFD8; --u-bord: 1px; --u-r-btn: 12px; --u-r-puce: 999px; --u-r-champ: 10px; --u-sh-btn: none;
+  --u-motif: none; --u-motif-taille: auto;
+  --u-w-titre: 800; --u-style-titre: normal; --u-ls-titre: -.01em; --u-titre-echelle: 1;
+  --u-tab-bg: #4A5157; --u-tab-ink: #E9E7E3; --u-tab-actif: #FFFFFF; --u-tab-on: #FFFFFF; --u-tab-on-bg: #646C73; --u-tab-bord: 0 solid transparent;
+  --u-icone: 1.8; --u-surligne: none;
 }
-
 /* ---------- Carnet de bord : papeterie, bullet journal ---------- */
 :root[data-univers="carnet"], [data-uapercu="carnet"] {
   /* Couleurs des membres (agenda, fil, briefing) : six teintes bien distinctes. */
@@ -1770,7 +1778,7 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 }
 
 /* ==========================================================================
-   Application des jetons à toute l'appli (tout univers sauf Classique)
+   Application des jetons à toute l'appli (tous les univers)
    ========================================================================== */
 :root[data-univers] body {
   font-family: var(--u-texte);
@@ -1965,6 +1973,31 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 .us-seance dt { color: var(--muted); font-size: 14px; }
 .us-seance dd { margin: 0; font-weight: 600; }
 .us-tables { margin: 10px 0 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
+:root[data-univers="lauze"] .f-chip input:checked + span { box-shadow: none; border-color: #E2CDBE; color: var(--primary-strong); }
+
+/* ==========================================================================
+   Lauze et mélèze : réglages propres (après les règles communes, pour les remplacer)
+   ========================================================================== */
+/* Lauze : le bouton principal se détache sans contour ; la pastille de l'onglet actif est un rectangle doux. */
+:root[data-univers="lauze"] .btn.primary { border-color: var(--primary); }
+:root[data-univers="lauze"] .btn:active:not(:disabled) { transform: none; filter: brightness(.94); }
+:root[data-univers="lauze"] .tabbar button[aria-current="page"] svg { border-radius: 10px; }
+:root[data-univers="lauze"] .topbar h1 { color: var(--ink); }
+/* Choix actifs (segments, puces, filtres) : teinte douce plutôt qu'aplat plein, pour garder le brun aux actions. */
+:root[data-univers="lauze"] .chip[aria-pressed="true"], :root[data-univers="lauze"] .seg button[aria-pressed="true"],
+:root[data-univers="lauze"] .segbar button[aria-pressed="true"] {
+  background: var(--primary-soft); color: var(--primary-strong); border-color: #E2CDBE; box-shadow: none; font-weight: 800;
+}
+/* Forme garde sa structure mais perd ses contours épais : filet fin, sans ombre. */
+:root[data-univers="lauze"] .forme .card, :root[data-univers="lauze"] .f-hero, :root[data-univers="lauze"] .f-card,
+:root[data-univers="lauze"] .f-chip span, :root[data-univers="lauze"] .f-exo, :root[data-univers="lauze"] .f-steps li,
+:root[data-univers="lauze"] .fpicto, :root[data-univers="lauze"] .f-p-amrap li, :root[data-univers="lauze"] .f-mens div,
+:root[data-univers="lauze"] .f-scale span, :root[data-univers="lauze"] .f-hero .f-obj {
+  border: 1px solid var(--border); box-shadow: none;
+}
+:root[data-univers="lauze"] .f-card::before { border-right: 0; }
+:root[data-univers="lauze"] .f-p-ring { border: 1px solid var(--border); box-shadow: none; }
+:root[data-univers="lauze"] .f-p-ring b { border: 1px solid var(--border); font-family: var(--display); }
 </style>
 </head>
 <body>
@@ -3697,7 +3730,7 @@ Forme.install = function install() {
 // ---------------------------------------------------------------------------
 const APP_NAME = 'Tribu';
 // À incrémenter à chaque publication, avec la même valeur dans version.json.
-const APP_VERSION = '2026-12-11.3';
+const APP_VERSION = '2026-12-11.4';
 const SUPABASE_URL = 'https://svugddkrptqpjmywhorb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2dWdkZGtycHRxcGpteXdob3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5MjU5NDgsImV4cCI6MjEwODUwMTk0OH0.63RETgf7rbVMquGV-7ooY3qn-Qf31uVCA3ZBfqBvFcI';
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -9578,7 +9611,7 @@ Modules.register({
 // ---------------------------------------------------------------------------
 // Module « Univers, sécurité, partage du sport, sauvegarde ».
 // Un seul fichier pour quatre écrans qui partagent la ligne de préférences du compte (table compte_preferences) :
-//   - univers        Plus › Univers : 5 univers graphiques + Classique, choisis par chaque compte ;
+//   - univers        Plus › Univers : Lauze et mélèze (par défaut) et 5 autres univers, choisis par chaque compte ;
 //   - securite       Plus › Sécurité : verrouillage Face ID (clé d'accès WebAuthn) + code de secours ;
 //   - sauvegarde     Plus › Sauvegarde : toutes les données du foyer en un fichier JSON, rappel mensuel ;
 //   - univers-securite  partage « tout ou rien » du sport, réglé dans Forme › Réglages,
@@ -9647,9 +9680,9 @@ const Prefs = {
 // (1) Univers graphiques
 // ---------------------------------------------------------------------------
 const UNIVERS = [
-  { id: 'classique', nom: 'Classique', famille: 'Pop gourmand', fond: '#fff3d1', polices: 'Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800',
-    texte: 'Vanille, fraise et mangue, contours épais et boutons en relief : l\'appli telle que tu la connais.', policesNoms: 'Baloo 2 et Nunito',
-    ideal: 'garder ses repères.' },
+  { id: 'lauze', nom: 'Lauze et mélèze', famille: 'Maison de Savoie · sobre', fond: '#F7F5F1', polices: 'Manrope:wght@400;600;700;800',
+    texte: 'Blanc neige, gris lauze et bois de mélèze : un intérieur chaleureux et sans fioritures, la barre d\'onglets en pierre.', policesNoms: 'Manrope',
+    ideal: 'tous les jours ; calme et lisible.' },
   { id: 'carnet', nom: 'Carnet de bord', famille: 'Papeterie · bullet journal', fond: '#FAFAF6', polices: 'Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700',
     texte: 'La semaine s\'écrit comme dans un carnet à spirale : papier pointé, stylo bille bleu, surligneur jaune et bouts de ruban adhésif.', policesNoms: 'Gochi Hand et Atkinson Hyperlegible',
     ideal: 'les listes, les cases à cocher, l\'agenda tenu à la main.' },
@@ -9669,11 +9702,11 @@ const UNIVERS = [
 const universDe = (id) => UNIVERS.find((u) => u.id === id) || UNIVERS[0];
 const universValide = (id) => UNIVERS.some((u) => u.id === id);
 const policesUrl = (u) => `https://fonts.googleapis.com/css2?family=${u.polices}&display=swap`;
-const universActuel = () => universDe(document.documentElement?.dataset?.univers || 'classique').id;
+const universActuel = () => universDe(document.documentElement?.dataset?.univers || 'lauze').id;
 
 // Ajoute une seule fois la feuille Google Fonts d'un univers (hors ligne : les polices de secours prennent le relais).
 function chargerPolices(u) {
-  if (u.id === 'classique' || !document.head) return;
+  if (!document.head) return;
   const id = `us-polices-${u.id}`;
   if (document.getElementById?.(id)) return;
   const l = document.createElement('link');
@@ -9683,14 +9716,15 @@ function chargerPolices(u) {
 function appliquerUnivers(id) {
   const u = universDe(id);
   const html = document.documentElement;
-  if (u.id === 'classique') delete html.dataset.univers; else html.dataset.univers = u.id;
+  html.dataset.univers = u.id;
   chargerPolices(u);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', u.fond);
   store.set('univers', u.id); // affichage immédiat au prochain lancement, avant la connexion
   return u.id;
 }
 // Dès le chargement du script : le dernier univers connu sur cet appareil, sans attendre le réseau.
-appliquerUnivers(store.get('univers', 'classique'));
+// L'ancien « Classique » (style bande dessinée) a été retiré : un choix inconnu revient à Lauze et mélèze.
+appliquerUnivers(store.get('univers', 'lauze'));
 
 const vignette = (u, actuel) => `<li><button type="button" class="us-apercu" data-uapercu="${u.id}" data-act="univers-choisir" data-id="${u.id}" aria-pressed="${u.id === actuel}" aria-label="Univers ${esc(u.nom)}${u.id === actuel ? ' (choisi)' : ''}">
   <span class="us-apercu-nom">${esc(u.nom)}</span>
