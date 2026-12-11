@@ -2,8 +2,8 @@
 
 Deux niveaux :
 
-- **Unitaires** (`tests/unit/`) : la page est assemblée en mémoire depuis `src/` (cœur et tous les modules) ; les fonctions de calcul (besoins, dépense, hydratation, critères du jour, recherche Ciqual et plats, Nutri-Score, ingrédients, liste de courses) sont chargées dans Node sans navigateur. Rapides, sans réseau.
-- **Bout en bout** (`tests/e2e/`) : Chrome piloté par `playwright-core` en émulation iPhone 13, sur un serveur local, avec un **compte Supabase dédié**. Chaque scénario repart d'une semaine remise à zéro, à une date figée (mercredi 28 octobre 2026, 12 h 05 sauf mention). Open Food Facts, Open Prices et les fonctions serveur optionnelles reçoivent des réponses fixes (`tests/fixtures/`).
+- **Unitaires** (`tests/unit/`) : la page est assemblée en mémoire depuis `src/` (cœur et tous les modules) ; les fonctions pures (navigation, liste de courses Monsieur Cuisine, agenda, tâches, énergie, Forme, notifications, sauvegarde) sont chargées dans Node sans navigateur. Rapides, sans réseau.
+- **Bout en bout** (`tests/e2e/`) : Chrome piloté par `playwright-core` en émulation iPhone 13, sur un serveur local, avec un **compte Supabase dédié**. Chaque scénario repart d'une semaine remise à zéro, à une date figée (mercredi 28 octobre 2026, 12 h 05 sauf mention). Open Prices et les fonctions serveur optionnelles reçoivent des réponses fixes.
 
 ## Lancer
 
@@ -23,14 +23,14 @@ Le lanceur réassemble d'abord `index.html` depuis `src/`. Les scénarios de bou
 
 Tables pas encore créées en production : `tests/e2e/pg-mock.js` simule PostgREST en mémoire pour une liste de tables (`installPgMock(page, { tables, keys, seed, defaults })`, `realTableExists(page, table)`) ; `forme-mock.js` s'en sert pour le module Forme.
 
-Le compte de test est `test-auto@nutri-semaine.test` ; le lanceur crée ses données de départ (3 membres, 3 recettes, un compagnon) s'il les trouve absentes. Les comptes de démonstration `essai-a` / `essai-b` ne sont jamais touchés.
+Le compte de test est `test-auto@nutri-semaine.test` ; le lanceur crée ses données de départ (3 membres) s'il les trouve absentes. Les comptes de démonstration `essai-a` / `essai-b` ne sont jamais touchés.
 
 Les captures des échecs sont dans `tests/.out/`.
 
 ## Limites connues (non couvertes)
 
-- Caméra et notifications push : le scanner est remplacé par un stub (`Scanner.open`), les rappels ne sont pas envoyés.
-- Les prix Courses U (`prix-coursesu`) et l'import de recette (`import-recipe`) sont simulés.
-- L'import de données (`importData`) ne réinitialise pas le champ fichier ; les liens importés sans `onConflict` peuvent échouer en cas de doublon.
+- Notifications push : les rappels ne sont pas envoyés.
+- Les prix Courses U (`prix-coursesu`) sont simulés.
+- Après le tri de décembre 2026, les scénarios 14, 15, 17, 21, 22, 36-cuisine-mc, 36-univers-securite et 39 testent encore en partie des écrans retirés (journal, recettes, compagnon, anciens onglets) : à réécrire.
 - Les textes des rappels (« Samedi 18 h ») et les horaires internes du fil (`SLOT_TIME`, `WATER_POINTS`) sont fixes.
 - Hors ligne, les articles libres de la liste de courses et les cases cochées ne sont pas mis en file d'attente.

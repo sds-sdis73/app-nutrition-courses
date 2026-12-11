@@ -154,7 +154,7 @@ async function runE2e(env) {
 }
 
 (async () => {
-  const env = H.loadEnv();
+  const env = onlyUnit ? null : H.loadEnv(); // les tests unitaires n'ont pas besoin du compte de test
   const { execFileSync } = require('node:child_process');
   execFileSync(process.execPath, [path.join(H.ROOT, 'tools', 'assemble.js')], { stdio: 'inherit' });
   let ok = true;

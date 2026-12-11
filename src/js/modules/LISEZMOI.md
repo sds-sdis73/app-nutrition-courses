@@ -14,7 +14,7 @@ Ne pas toucher aux fichiers du cœur pour un module : si un point d'extension ma
 | Champ | Type | Rôle |
 |---|---|---|
 | `id` | `string` (`/^[a-z][a-z0-9-]*$/`) | Identifiant unique, **égal au nom du fichier**. C'est aussi l'identifiant d'écran : `state.tab === id`, lien direct `#id`, `switchTab(id)`. |
-| `onglet` | `'accueil' \| 'famille' \| 'cuisine' \| 'forme' \| 'plus'` | Onglet où l'écran est rangé. |
+| `onglet` | `'poele' \| 'energie' \| 'cuisine' \| 'famille' \| 'plus'` | Onglet où l'écran est rangé. Un module enregistré dans `poele` remplace l'écran d'attente du Poêle. |
 | `segment` | `string` | Libellé court dans la barre de segments de l'onglet (ou ligne du menu Plus). Sans `segment`, l'écran n'apparaît dans aucun menu (sous-écran ouvert par `switchTab`). |
 | `ordre` | `number` (défaut 100) | Position du segment dans l'onglet. |
 | `libelle` | `string \| () => string` | Titre de l'en-tête (`#title`) quand l'écran est affiché. |
@@ -30,7 +30,7 @@ Ne pas toucher aux fichiers du cœur pour un module : si un point d'extension ma
 | `agenda` | `(debut: Date, fin: Date) => ElementAgenda[] \| Promise<…>` | **Éléments datés montrés dans l'agenda** (voir plus bas). |
 | `ajoutRapide` | `Analyseur \| Analyseur[]` | **Bouton « + »** (voir plus bas). |
 | `notifications` | `[{ type, libelle, description?, defaut?: true }]` | Types de notifications que le module peut envoyer (pour l'écran Notifications). |
-| `masquable` | `boolean` | L'écran peut être masqué dans Plus › Affichage (comme le batch cooking). |
+| `masquable` | `boolean` | L'écran peut être masqué dans Plus › Affichage. |
 | `visible` | `() => boolean` | Condition d'affichage supplémentaire. |
 
 Un champ inconnu lève une erreur (faute de frappe repérée tout de suite).
@@ -52,24 +52,24 @@ Un champ inconnu lève une erreur (faute de frappe repérée tout de suite).
 
 ## Points d'extension partagés
 
-### (a) Fil de l'Accueil : `Accueil.sources`
+### (a) Fil du jour : `Accueil.sources`
 
 ```js
 sourcesAccueil: (ctx) => [{ heure: '14:00', titre: 'Judo', detail: 'Zoé · gymnase', icone: ICON.clock, act: 'tab', data: { tab: 'agenda' }, priorite: 1 }]
 ```
 - `ctx = { date: Date, iso: 'AAAA-MM-JJ', membre: membre courant | null, famille: boolean }` (`famille` : fil de toute la famille).
 - `heure` : `'HH:MM'` ou `null` (sans heure : en fin de fil). `act` + `data` : bouton `data-act` (les clés de `data` deviennent des `data-…`).
-- Le module accueil-famille lit le tout par `await Accueil.elements(ctx)` → éléments triés par heure, chacun avec `module`.
+- `await Accueil.elements(ctx)` rend le tout trié par heure, chacun avec `module`. Depuis le tri de décembre 2026, aucun écran ne l'affiche : le futur Accueil s'en servira.
 
 ### (b) Bouton « + » : `AjoutRapide.analyseurs`
 
 Le « + » de l'en-tête ouvre une phrase libre. Chaque analyseur propose une interprétation ; la meilleure est en tête.
-Les 5 types, dans l'ordre : `evenement`, `tache`, `article`, `repas`, `seance` (`AjoutRapide.TYPES`).
-Le cœur fournit déjà `article` (courses), `repas` (journal) et `seance` (ouvre Forme). Un type sans analyseur reste grisé (« Bientôt ici »).
+Les 4 types, dans l'ordre : `evenement`, `tache`, `article`, `seance` (`AjoutRapide.TYPES`).
+Le cœur fournit `seance` (ouvre Forme) ; `article` vient de cuisine-mc, `evenement` et `tache` des modules agenda et taches. Un type sans analyseur reste grisé (« Bientôt ici »).
 
 ```js
 ajoutRapide: {
-  type: 'evenement',                       // un des 5 types
+  type: 'evenement',                       // un des 4 types
   libelle: 'Événement',                    // facultatif
   analyser(texte, ctx) {                   // ctx = { maintenant: Date, membre, membres }
     const p = analysePhrase(texte, { maintenant: ctx.maintenant, membres: ctx.membres });
@@ -87,21 +87,20 @@ comprend « aujourd'hui, demain, après-demain, ce soir, mercredi (prochain), 12
 ### (c) Agenda : `Agenda.sources`
 
 ```js
-agenda: (debut, fin) => [{ id: 'rdv:42', date: '2026-11-18', heure: '09:30', heureFin: '10:00', titre: 'Pédiatre', detail: 'Zoé', membres: [idZoe], couleur: null, act: 'carnet-rdv', data: { id: 42 } }]
+agenda: (debut, fin) => [{ id: 'rdv:42', date: '2026-11-18', heure: '09:30', heureFin: '10:00', titre: 'Pédiatre', detail: 'Zoé', membres: [idZoe], couleur: null, act: 'mon-module-voir', data: { id: 42 } }]
 ```
 Le module agenda lit le tout par `await Agenda.elements(debut, fin)` → éléments de la période, triés, chacun avec `source` (id du module).
-Le cœur y met déjà les repas du planning chargé (`source: 'planning'`).
 Le module agenda garde ces éléments 5 s en mémoire : un module dont les éléments changent (agenda importé, synchro iCloud)
 augmente `Agenda.version` pour qu'ils soient relus au prochain affichage.
+Le module notifications programme seul les rappels des éléments datés avec une heure (deux jours à l'avance).
 
 ### (d) Entre modules (ajouts de l'intégration)
 
 - **Bouton de type du « + »** : `AjoutRapide.pour(type)` rend l'analyseur enregistré **en dernier** pour ce type ; un module passe donc devant le cœur (ex. `article` de cuisine-mc).
-- **Tâches** : `window.Taches.creer({ titre, echeance, notes, responsable, origine, origine_id })` crée une tâche sans doublon (même `origine` + `origine_id`). Le carnet s'en sert pour ses échéances à J-7.
+- **Tâches** : `window.Taches.creer({ titre, echeance, notes, responsable, origine, origine_id })` crée une tâche sans doublon (même `origine` + `origine_id`). Pratique pour une échéance à rappeler (ex. entretien annuel du poêle).
 - **Notifications liées à une action** : `Modules.get('notifications').expose.programmer({ id, type, titre, corps, url, pour_membres | pour_users, sauf_auteur, envoyer_a })`.
-  Utiliser les types de l'écran Notifications (`taches`, `messages`, `agenda_modifs`, `courses_modif`…) plutôt que d'en déclarer de nouveaux qui feraient doublon.
-- **Éléments d'Accueil et d'agenda** : champs facultatifs `membres: [member_id]` (couleurs et filtre) et `trajet: { sens, qui, pour }` (briefing du soir).
-- **Partage d'outils entre deux écrans d'un même module** : `Modules.get(id).service` (messages et photos).
+  Utiliser les types de l'écran Notifications (`evenements`, `taches`, `agenda_modifs`, `courses_modif`…) plutôt que d'en déclarer de nouveaux qui feraient doublon.
+- **Éléments du fil et d'agenda** : champ facultatif `membres: [member_id]` (couleurs, filtre et destinataires des rappels).
 
 
 ## Exemple de module minimal

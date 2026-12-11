@@ -229,7 +229,7 @@ async function onSession(session) {
   if (user?.id === state.user?.id && state.loaded) return;
   state.user = user;
   state.loaded = false;
-  Object.assign(state, { foyer: null, compte: null, comptes: [], recipes: [], links: {}, scans: [], plan: [], checks: {}, extras: [], members: [], journal: [], moving: null });
+  Object.assign(state, { foyer: null, compte: null, comptes: [], links: {}, extras: [], members: [], placards: [], moving: null });
   if (!user) { state.forme = Forme.blank(); renderAuth(); return; }
   document.body.classList.remove('logged-out');
   $('#main').innerHTML = '<div class="spinner"></div>';
