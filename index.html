@@ -1144,8 +1144,8 @@ h1, h2, h3, .sheet-head h2, .section-title, .tl-head { font-weight: 800; letter-
 .btn[style*="border:0"]:active, .btn[style*="border: 0"]:active { transform: none; }
 .logo.logo-img { background: none; padding: 0; overflow: hidden; border: 2px solid var(--ink); box-shadow: 0 4px 0 var(--ink); }
 .logo.logo-img img { width: 100%; height: 100%; display: block; }
-/* Navigation à 5 onglets, segments, menu « Plus », bouton « + » et écrans « Bientôt ici » */
-.tabbar { grid-template-columns: repeat(5, 1fr); }
+/* Navigation à 6 onglets, segments, menu « Plus », bouton « + » et écrans « Bientôt ici » */
+.tabbar { grid-template-columns: repeat(6, 1fr); }
 .tabbar button { font-size: 11px; gap: 3px; }
 .tabbar button span { display: block; }
 .segbar {
@@ -1185,6 +1185,43 @@ h1, h2, h3, .sheet-head h2, .section-title, .tl-head { font-weight: 800; letter-
 .ajout-prop svg { width: 18px; height: 18px; flex: none; }
 body.logged-out [data-act="ajout-rapide"] { display: none; }
 @media (prefers-reduced-motion: reduce) { .tabbar button svg { transition: none; } }
+/* ==== module accueil ==== */
+/* Accueil : résumé de la maison en quatre cartes (Poêle, Énergie, Repas du jour, Tâches à faire). */
+.acc { display: grid; gap: 12px; }
+.acc-salut h1 { margin: 0; font-family: var(--display); font-size: 28px; line-height: 1.1; }
+.acc-salut p { margin: 2px 0 0; }
+.acc-carte { padding: 12px 14px 14px; display: grid; gap: 6px; min-width: 0; }
+.acc-carte p { margin: 0; }
+.acc-tete { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 0; margin: 0 0 2px; font: inherit; color: inherit; text-align: left; cursor: pointer; min-height: 36px; }
+.acc-tete h2 { margin: 0; font-size: 17px; flex: 1; }
+.acc-ico { display: inline-flex; color: var(--primary); }
+.acc-ico svg, .acc-voir svg { width: 20px; height: 20px; }
+.acc-voir { color: var(--muted); display: inline-flex; }
+.acc-gros { font-family: var(--display); font-size: 34px; line-height: 1.05; }
+.acc-gros small { font-size: 18px; color: var(--muted); font-family: inherit; }
+.acc-sous { margin-top: -4px; }
+.acc-poele { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.acc-poele-etat { display: grid; gap: 4px; justify-items: start; }
+.acc-pastille { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 800; font-size: 14px; background: var(--border); color: var(--text); }
+.acc-pastille.ok { background: #d8f0e6; color: #1d6b4f; }
+.acc-pastille.alerte { background: #ffe2b8; color: #8a4b00; }
+.acc-pastille.danger { background: #ffd6d6; color: #a51d1d; }
+.acc-alerte { color: var(--danger, #c0392b); font-weight: 700; }
+.acc-pied { margin-top: 2px; }
+.acc-repas { display: grid; gap: 8px; }
+.acc-repas-l { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.acc-repas-l img, .acc-repas-vide { width: 64px; height: 48px; border-radius: 10px; object-fit: cover; flex: none; background: var(--bg); display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.acc-repas-l > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.acc-repas-l b { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.acc-repas-l svg { width: 14px; height: 14px; vertical-align: -2px; }
+.acc-taches { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.acc-taches li { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.acc-taches li.fait .acc-tache > span:first-child { text-decoration: line-through; color: var(--muted); }
+.acc-coche { flex: none; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--border); background: var(--surface); cursor: pointer; padding: 0; }
+.acc-coche[aria-checked="true"] { background: var(--primary); border-color: var(--primary); }
+.acc-tache { flex: 1; min-width: 0; display: grid; gap: 1px; background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.acc-tache > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-retard { color: var(--danger, #c0392b); font-weight: 700; }
 /* ==== module agenda ==== */
 /* Module « Agenda familial » : uniquement des jetons du thème (la couleur d'un membre arrive par --agenda-c). */
 .agenda { display: block; }
@@ -3660,12 +3697,12 @@ Forme.install = function install() {
 // ---------------------------------------------------------------------------
 const APP_NAME = 'Tribu';
 // À incrémenter à chaque publication, avec la même valeur dans version.json.
-const APP_VERSION = '2026-12-11.1';
+const APP_VERSION = '2026-12-11.2';
 const SUPABASE_URL = 'https://svugddkrptqpjmywhorb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2dWdkZGtycHRxcGpteXdob3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5MjU5NDgsImV4cCI6MjEwODUwMTk0OH0.63RETgf7rbVMquGV-7ooY3qn-Qf31uVCA3ZBfqBvFcI';
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // Onglet affiché à l'ouverture et quand une adresse ne correspond à aucun écran (ancien « Aujourd'hui » compris).
-const ECRAN_OUVERTURE = 'poele';
+const ECRAN_OUVERTURE = 'accueil';
 // ---------------------------------------------------------------------------
 // Icônes
 // ---------------------------------------------------------------------------
@@ -3771,8 +3808,8 @@ const state = {
   compte: null,
   comptes: [],
   authMode: 'login',
-  // Une seule fois : l'Accueil s'ouvre désormais sur la journée de la famille (« Aujourd'hui ») et non plus sur « Moi ».
-  tab: store.get('tab', ECRAN_OUVERTURE),
+  // Tribu s'ouvre toujours sur l'Accueil (résumé de la maison), quel que soit le dernier onglet visité.
+  tab: ECRAN_OUVERTURE,
   offline: false,
   push: null,
   settings: { store_name: '', store_slug: '' },
@@ -3898,6 +3935,7 @@ const Data = {
 // (fil de l'Accueil, bouton « + » d'ajout rapide, agenda). Mode d'emploi : src/js/modules/LISEZMOI.md.
 // ---------------------------------------------------------------------------
 const ONGLETS = [
+  { id: 'accueil', libelle: 'Accueil', icone: I('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>') },
   { id: 'poele', libelle: 'Poêle', icone: I('<path d="M12 22c4 0 7-2.7 7-6.6 0-3.4-2.3-5.6-3.6-7.4-.4 1.6-1.3 2.8-2.6 3.4C13 8 11.6 5 9 2c0 3.6-4 6.6-4 11.4C5 19.3 8 22 12 22z"/><path d="M12 22c-1.7 0-3-1.2-3-3 0-1.6 1.2-2.6 2-3.6.4 1 1.1 1.6 2 1.8.3-.8.3-1.7 0-2.6 1.5 1 3 2.4 3 4.4 0 1.8-1.3 3-3 3z"/>') },
   { id: 'energie', libelle: 'Énergie', icone: I('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>') },
   { id: 'cuisine', libelle: 'Cuisine', icone: I('<path d="M6 13.9A4 4 0 0 1 7.5 6a5 5 0 0 1 9 0A4 4 0 0 1 18 13.9V21H6z"/><path d="M6 17h12"/>') },
@@ -5556,6 +5594,244 @@ const Updater = {
 Updater.check();
 setInterval(() => Updater.check(), 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Updater.check(); });
+// ==== module accueil ====
+(function () {
+// Module « Accueil » (premier onglet) : le résumé de la maison en quatre cartes.
+//  1. Poêle : température de la pièce, état, consigne, alarme, granulés. Lecture seule : aucune commande ici
+//     (la température se règle dans l'onglet Poêle › Programme). Lu au relais avec ?max=1200 : le relais relève
+//     déjà le poêle toutes les 15 min, donc l'Accueil ne le réveille pas, sauf si le dernier relevé a plus de 20 min.
+//     Relu au plus une fois par minute, seulement quand l'Accueil est affiché et l'appli au premier plan.
+//  2. Énergie : la consommation d'hier (tuile du module energie).
+//  3. Repas du jour : le planning Monsieur Cuisine du jour (ou du prochain jour prévu).
+//  4. Tâches à faire : en retard et du jour, cochables d'ici.
+// Le code de la maison n'est demandé qu'ici, une fois par appareil, et gardé sur l'appareil (module poele-edilkamin).
+
+const PHASES_POELE = { 0: 'Éteint', 1: 'Allumage', 2: 'En chauffe', 3: 'Extinction', 4: 'Refroidissement', 5: 'Nettoyage final' };
+const ALARMES_POELE = {
+  1: 'Conduit de fumée obstrué', 2: 'Panne de l\'extracteur de fumées', 3: 'Fin de granulés', 4: 'Échec d\'allumage',
+  5: 'Alarme non nommée', 6: 'Sonde de fumées en panne', 7: 'Surchauffe des fumées', 8: 'Thermostat de sécurité du réservoir',
+  9: 'Panne du motoréducteur (vis)', 10: 'Surchauffe de la carte', 11: 'Pressostat de sécurité', 12: 'Sonde d\'ambiance en panne',
+  13: 'Sonde 2 en panne', 14: 'Sonde 3 en panne', 15: 'Thermostat de sécurité', 16: 'Capteur de pression en panne',
+  17: 'Sonde extérieure en panne', 18: 'Sonde du ballon en panne', 19: 'Échec du nettoyage du creuset', 20: 'Panne de la régulation (triac)',
+  21: 'Coupure de courant', 22: 'Porte ouverte', 23: 'Surchauffe du panneau', 24: 'Fusible de la carte',
+};
+const MAX_AGE_POELE = 1200;     // secondes : au-delà seulement, le relais réveille le poêle
+const RELECTURE_MS = 60 * 1000; // une lecture par minute au plus
+
+const P = () => Modules.get('poele-edilkamin')?.expose || null;
+const cacheAcc = Modules.cache('accueil');
+// statut : 'code' (pas de code sur l'appareil), 'refus' (code refusé), 'ok', 'erreur' (relais injoignable).
+let poele = { statut: 'code', etat: null, granules: null, recu: 0 };
+let lecture = null;
+let minuteur = null;
+
+const virgule = (n, d = 1) => Number(n).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+// --- Fonctions pures (testées) ----------------------------------------------
+function etatPoele(e) {
+  if (!e) return { texte: 'Inconnu', ton: '' };
+  if (e.alarme) return { texte: `Alarme : ${ALARMES_POELE[e.alarme] || `code ${e.alarme}`}`, ton: 'danger' };
+  if (!e.allume && !e.phase) return { texte: e.chrono?.actif ? 'Éteint (programme)' : 'Éteint', ton: '' };
+  const ph = PHASES_POELE[e.phase] || `Phase ${e.phase}`;
+  return { texte: e.phase === 2 && e.puissance ? `${ph} · P${e.puissance}` : ph, ton: e.phase === 2 ? 'ok' : 'alerte' };
+}
+const consoPoele = (p, rg) => (p >= 1 ? rg.conso_p1 + ((Math.min(p, 5) - 1) * (rg.conso_p5 - rg.conso_p1)) / 4 : 0);
+// Granulés restants (kg) et heures d'autonomie, comme dans l'appli du poêle (estimation sans capteur de niveau).
+function autonomiePoele(e, g, maintenant = Date.now()) {
+  if (!e || !g || typeof g.stock_kg !== 'number' || !g.reglages) return null;
+  const brule = e.allume && (e.phase === 1 || e.phase === 2);
+  let kg = g.stock_kg;
+  if (brule && g.dernier?.t) kg -= consoPoele(e.puissance, g.reglages) * Math.max(0, maintenant - g.dernier.t) / 3600000;
+  kg = Math.max(0, kg);
+  const p = brule ? e.puissance : (e.auto ? 3 : e.puissance_manuelle);
+  const r = consoPoele(p || 3, g.reglages);
+  const h = r ? kg / r : null;
+  return { kg, h, marche: brule, bas: h !== null && h < (g.reglages.alerte_h || 4) };
+}
+function ageReleve(s) {
+  if (s == null || !Number.isFinite(s)) return '';
+  if (s < 90) return 'relevé à l\'instant';
+  if (s < 3600) return `relevé il y a ${Math.round(s / 60)} min`;
+  return `relevé il y a ${Math.floor(s / 3600)} h`;
+}
+
+// --- Lecture du relais --------------------------------------------------------
+function chargerCache() {
+  const c = cacheAcc.get('poele', null);
+  if (c && c.etat) poele = { statut: P()?.codeLocal() ? 'ok' : 'code', etat: c.etat, granules: c.granules, recu: c.recu || 0, ancien: true };
+}
+
+async function lirePoele(force = false) {
+  const code = P()?.codeLocal();
+  if (!code) { poele = { ...poele, statut: 'code' }; return; }
+  if (lecture) return lecture;
+  if (!force && poele.statut === 'ok' && !poele.ancien && Date.now() - poele.recu < RELECTURE_MS) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  lecture = (async () => {
+    try {
+      const r = await fetch(`${P().POELE_ORIGINE}/api/etat?max=${MAX_AGE_POELE}`, { headers: { 'X-Code': code }, cache: 'no-store' });
+      if (r.status === 401 || r.status === 403) { poele = { statut: 'refus', etat: null, granules: null, recu: 0 }; return; }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok || !j.etat) { poele = { ...poele, statut: poele.etat ? 'ok' : 'erreur', erreur: true }; return; }
+      poele = { statut: 'ok', etat: j.etat, granules: j.granules || null, recu: Date.now() };
+      cacheAcc.set('poele', { etat: j.etat, granules: j.granules || null, recu: poele.recu });
+    } catch {
+      poele = { ...poele, statut: poele.etat ? 'ok' : 'erreur', erreur: true };
+    } finally {
+      lecture = null;
+      redessinerPoele();
+    }
+  })();
+  return lecture;
+}
+
+const affiche = () => state.tab === 'accueil' && typeof document !== 'undefined' && !document.hidden;
+function redessinerPoele() {
+  const el = typeof document !== 'undefined' && $('[data-acc-poele]');
+  if (el && state.tab === 'accueil') el.outerHTML = cartePoele();
+}
+// Relecture tant que l'Accueil est affiché ; rien en arrière-plan ni sur les autres onglets.
+function programmer() {
+  if (minuteur) return;
+  minuteur = setInterval(() => {
+    if (state.tab !== 'accueil') { clearInterval(minuteur); minuteur = null; return; }
+    if (affiche()) lirePoele();
+  }, RELECTURE_MS);
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (affiche()) lirePoele(); });
+
+// --- Cartes ------------------------------------------------------------------
+function entete(icone, titre, onglet) {
+  return `<button class="acc-tete" data-act="tab" data-tab="${onglet}"><span class="acc-ico">${icone}</span><h2>${esc(titre)}</h2><span class="acc-voir">${ICON.next}</span></button>`;
+}
+
+function cartePoele() {
+  const tete = entete(ONGLETS.find((o) => o.id === 'poele')?.icone || '', 'Poêle', 'poele');
+  let corps;
+  if (!P()) corps = '<p class="muted">Module du poêle absent.</p>';
+  else if (poele.statut === 'code' || poele.statut === 'refus') {
+    corps = `<p class="muted">${poele.statut === 'refus' ? 'Le code de la maison a été refusé. ' : ''}Saisissez le code de la maison une fois sur cet appareil pour voir le poêle ici.</p>
+      <button class="btn soft block" data-act="accueil-code">Saisir le code</button>`;
+  } else if (!poele.etat) {
+    corps = poele.statut === 'erreur' ? '<p class="muted">Relais du poêle injoignable pour l\'instant.</p>' : '<div class="spinner"></div>';
+  } else {
+    const e = poele.etat;
+    const st = etatPoele(e);
+    const age = (e.age_s || 0) + (poele.recu ? (Date.now() - poele.recu) / 1000 : 0);
+    const au = autonomiePoele(e, poele.granules);
+    const gran = au ? `${virgule(au.kg, 1)} kg de granulés${au.h !== null ? ` · ${au.marche ? '' : 'à P3 : '}≈ ${virgule(au.h, 0)} h` : ''}` : '';
+    corps = `<div class="acc-poele">
+        <div class="acc-gros">${e.piece != null ? `${virgule(e.piece, 1)}<small> °C</small>` : '–'}</div>
+        <div class="acc-poele-etat"><span class="acc-pastille ${st.ton}">${esc(st.texte)}</span>
+          ${e.consigne != null ? `<span class="small muted">Consigne ${virgule(e.consigne, e.consigne % 1 ? 1 : 0)} °C${e.auto ? ' · auto' : ''}</span>` : ''}</div>
+      </div>
+      ${e.alarme ? `<p class="acc-alerte">${esc(ALARMES_POELE[e.alarme] || `Alarme ${e.alarme}`)} : à réarmer sur le poêle ou la télécommande.</p>` : ''}
+      ${gran ? `<p class="small ${au.bas ? 'acc-alerte' : 'muted'}">${au.bas ? 'Granulés bas : ' : ''}${esc(gran)}</p>` : ''}
+      ${e.entretien_requis ? '<p class="small acc-alerte">Entretien à prévoir.</p>' : ''}
+      <p class="small muted acc-pied">${esc(ageReleve(age))}${poele.erreur ? ' · relais injoignable' : ''}</p>`;
+  }
+  return `<section class="card acc-carte" data-acc-poele>${tete}${corps}</section>`;
+}
+
+function carteEnergie() {
+  const m = Modules.get('energie');
+  const r = m?.resume?.();
+  const tete = entete(ONGLETS.find((o) => o.id === 'energie')?.icone || '', 'Énergie', 'energie');
+  if (!r) return `<section class="card acc-carte">${tete}<p class="muted">Compteur Linky pas encore relié, ou pas encore de relevé.</p></section>`;
+  return `<section class="card acc-carte">${tete}<p class="small muted acc-sous">${esc(r.titre)}</p>
+    <div class="acc-gros">${esc(r.valeur)}</div>${r.detail ? `<p class="small muted">${esc(r.detail)}</p>` : ''}</section>`;
+}
+
+function carteRepas() {
+  const C = Modules.get('cuisine-mc')?.expose;
+  const tete = entete(ICON.chef, 'Repas du jour', 'planning');
+  const j = C?.repasDuJour?.();
+  if (!j) return `<section class="card acc-carte">${tete}<p class="muted">Monsieur Cuisine n'est pas relié.</p></section>`;
+  if (!j.repas.length) return `<section class="card acc-carte">${tete}<p class="muted">Rien de prévu dans le planning Monsieur Cuisine.</p></section>`;
+  const quand = j.aujourdhui ? '' : `<p class="small muted acc-sous">Rien aujourd'hui. Prochain : ${esc(isoToDate(j.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>`;
+  return `<section class="card acc-carte">${tete}${quand}<div class="acc-repas">${j.repas.map((r) => `
+    <button class="acc-repas-l" data-act="cmc-recette" data-id="${esc(r.id)}">
+      ${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : `<span class="acc-repas-vide">${ICON.chef}</span>`}
+      <span><b>${esc(r.titre)}</b>${r.duree ? `<span class="small muted">${ICON.clock} ${r.duree} min</span>` : ''}</span>
+    </button>`).join('')}</div></section>`;
+}
+
+function carteTaches() {
+  const X = Modules.get('taches')?.expose;
+  const tete = entete(ICON.check, 'Tâches à faire', 'taches');
+  const l = X?.tachesAFaire?.() || [];
+  if (!l.length) return `<section class="card acc-carte">${tete}<p class="muted">Rien d'urgent : tout est fait pour aujourd'hui.</p></section>`;
+  const max = 5;
+  return `<section class="card acc-carte">${tete}<ul class="acc-taches">${l.slice(0, max).map((t) => `
+    <li><button class="acc-coche" role="checkbox" aria-checked="false" aria-label="Fait : ${esc(t.titre)}" data-act="accueil-cocher" data-id="${esc(t.id)}"></button>
+      <button class="acc-tache" data-act="taches-ouvrir" data-id="${esc(t.id)}"><span>${esc(t.titre)}</span>
+        <span class="small ${t.retard ? 'acc-retard' : 'muted'}">${t.retard ? 'En retard' : 'Aujourd\'hui'}${t.heure ? ` · ${esc(t.heure.slice(0, 5))}` : ''}${t.qui ? ` · ${esc(t.qui)}` : ''}</span></button></li>`).join('')}</ul>
+    ${l.length > max ? `<button class="btn small block" data-act="tab" data-tab="taches">Voir les ${l.length} tâches</button>` : ''}</section>`;
+}
+
+function rendu() {
+  if (poele.statut !== 'ok' || !poele.etat) chargerCache();
+  programmer();
+  setTimeout(() => { if (affiche()) lirePoele(); }, 0);
+  const nom = memberById(state.compte?.member_id)?.nom || '';
+  const h = new Date().getHours();
+  const salut = h < 5 || h >= 18 ? 'Bonsoir' : 'Bonjour';
+  const jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return `<div class="acc">
+    <header class="acc-salut"><h1>${salut}${nom ? ` ${esc(nom)}` : ''}</h1><p class="muted">${esc(jour.charAt(0).toUpperCase() + jour.slice(1))}</p></header>
+    ${cartePoele()}${carteEnergie()}${carteRepas()}${carteTaches()}
+  </div>`;
+}
+
+// Saisie du code de la maison : vérifié auprès du relais avant d'être gardé sur l'appareil.
+function feuilleCode() {
+  const el = openSheet(`${sheetHead('Code de la maison')}
+    <p class="muted small" style="margin-top:0">Le même code que dans l'appli du poêle. Il reste sur cet appareil seulement et n'est envoyé qu'au relais du poêle.</p>
+    <form class="stack" data-form="poele-code">
+      <label class="field"><span>Code</span><input class="input" name="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <p class="small acc-alerte" data-erreur hidden></p>
+      <button class="btn primary block">Valider</button>
+    </form>`);
+  const form = $('form', el);
+  const err = $('[data-erreur]', el);
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const c = form.code.value.trim();
+    if (!c) return;
+    err.hidden = true;
+    try {
+      const r = await fetch(`${P().POELE_ORIGINE}/api/statut`, { headers: { 'X-Code': c }, cache: 'no-store' });
+      if (r.status === 401 || r.status === 403) { err.textContent = 'Code incorrect.'; err.hidden = false; return; }
+      P().retenirCode(c);
+      closeSheet();
+      poele = { statut: 'ok', etat: null, granules: null, recu: 0 };
+      redessinerPoele();
+      lirePoele(true);
+    } catch { err.textContent = 'Relais du poêle injoignable. Réessayez dans un instant.'; err.hidden = false; }
+  });
+  setTimeout(() => form.code.focus(), 50);
+}
+
+Modules.register({
+  id: 'accueil',
+  onglet: 'accueil',
+  segment: 'Accueil',
+  ordre: 10,
+  libelle: 'Accueil',
+  rendu,
+  actions: {
+    'accueil-code': () => feuilleCode(),
+    // Coche une tâche depuis l'Accueil (même effet que dans Famille › Tâches), puis redessine l'Accueil.
+    'accueil-cocher': async (b) => {
+      b.setAttribute('aria-checked', 'true');
+      b.closest('li')?.classList.add('fait');
+      await ACTIONS['taches-cocher']?.(b);
+      setTimeout(() => { if (state.tab === 'accueil' && !sheets.length) render(); }, 450);
+    },
+  },
+  expose: { etatPoele, autonomiePoele, ageReleve, consoPoele, MAX_AGE_POELE },
+});
+})();
 // ==== module agenda ====
 (function () {
 // Module « Agenda familial » (Famille › Agenda).
@@ -6932,6 +7208,18 @@ function prochainRepas(liste, maintenant = new Date()) {
   const suivant = tries.find((p) => p.date > iso);
   return suivant ? { repas: suivant, aujourdhui: false } : null;
 }
+// Repas du jour pour l'Accueil : ceux d'aujourd'hui, sinon ceux du prochain jour prévu (null sans liaison).
+function repasDuJour(maintenant = new Date()) {
+  if (!lie() && !planning.length) return null;
+  const iso = isoDate(maintenant);
+  const tries = [...planning].sort(ordreRepas);
+  const date = tries.some((p) => p.date === iso) ? iso : tries.find((p) => p.date > iso)?.date || null;
+  const repas = date ? tries.filter((p) => p.date === date).map((p) => {
+    const r = recettes.get(Number(p.recette_mc_id));
+    return { id: p.mc_id, titre: p.titre || r?.titre || 'Recette', duree: Number(p.duree_min || r?.duree_min) || null, image: imageRepas(p, r) };
+  }) : [];
+  return { aujourdhui: date === iso, date, repas };
+}
 // « il y a 12 min », « il y a 3 h », « hier », « le 3 nov. ».
 function ilYa(date, maintenant = new Date()) {
   if (!date) return 'jamais';
@@ -7517,7 +7805,7 @@ Modules.register({
   expose: {
     RAYONS, rayonDe, rayonMc, lireNombre, decouperQuantite, uniteBase, formatQuantite, formatQuantites, uniteLisible, nettoyerNom, cleArticle, estMateriel,
     vidageDu, dernierDimanche18, masquesRestants, repasAEnvoyer,
-    analyserLigne, construireListe, produitDe, quantitesProduit, formatProduit, cocheActive, texteListe, ingredientsRecette, etapesLisibles, repasDeLaSemaine, prochainRepas, ilYa, etatLiaison,
+    analyserLigne, construireListe, produitDe, quantitesProduit, formatProduit, cocheActive, texteListe, ingredientsRecette, etapesLisibles, repasDeLaSemaine, prochainRepas, repasDuJour, ilYa, etatLiaison,
     // Pour les tests de bout en bout : simule un changement reçu en direct d'un autre téléphone.
     recevoir,
   },
@@ -8103,8 +8391,9 @@ Modules.register({
 // Module « Poêle » (onglet Poêle) : l'appli du poêle à granulés (Edilkamin), hébergée avec son relais sur Netlify,
 // affichée dans un cadre (iframe). Rien n'est recopié dans Tribu : identifiants Edilkamin, relevés et commandes
 // restent du côté du relais. Voir INTEGRATION-TRIBU.md du projet « Appli Edilkamin ».
-//  - Le code de la maison n'est ni dans Tribu ni dans ce dépôt (public) : l'appli du poêle le demande elle-même
-//    une fois par appareil et le garde. Tribu lui transmet seulement le prénom (journal des actions).
+//  - Le code de la maison n'est jamais dans ce dépôt (public). L'appli du poêle le demande elle-même une fois par
+//    appareil et le garde. S'il a été saisi sur l'Accueil de Tribu, il est gardé sur cet appareil seulement
+//    (localStorage, jamais en base) et transmis au cadre par message, pour ne pas le saisir deux fois.
 //  - Le cadre n'existe que pendant que l'onglet est affiché : l'appli du poêle ne relit l'état (et ne réveille
 //    le poêle) que lorsqu'elle est visible. Un cadre caché resterait « au premier plan » pour elle et réveillerait
 //    le poêle toutes les minutes : il est donc détruit dès qu'on quitte l'onglet.
@@ -8117,6 +8406,11 @@ let cadre = null;
 let observateur = null;
 
 const actif = () => state.tab === 'poele-edilkamin';
+// Code de la maison, sur cet appareil seulement (saisi depuis la carte Poêle de l'Accueil).
+const CLE_CODE = 'poele:code';
+const codeLocal = () => String(store.get(CLE_CODE, '') || '');
+const retenirCode = (c) => store.set(CLE_CODE, String(c || '').trim());
+const oublierCode = () => { try { localStorage.removeItem(CLE_CODE); } catch { /* stockage indisponible */ } };
 const prenom = () => (memberById(state.compte?.member_id)?.nom || '').trim().slice(0, 30);
 
 // Adresse du cadre : mode intégré (marge du haut réduite) et prénom ; jamais le code.
@@ -8186,10 +8480,13 @@ function surveiller() {
   window.addEventListener('online', () => { if (actif()) { fermer(); synchroniser(); } });
 }
 
-// L'appli du poêle annonce qu'elle est prête : on lui passe le thème de l'univers choisi.
+// L'appli du poêle annonce qu'elle est prête : on lui passe le thème de l'univers choisi, et le code s'il est
+// connu sur cet appareil (adressé à la seule origine du relais).
 window.addEventListener('message', (ev) => {
   if (ev.origin !== POELE_ORIGINE || !cadre || ev.source !== cadre.contentWindow) return;
-  if (ev.data && ev.data.type === 'poele:pret') cadre.contentWindow.postMessage({ type: 'poele:theme', variables: variablesTheme() }, POELE_ORIGINE);
+  if (!ev.data || ev.data.type !== 'poele:pret') return;
+  cadre.contentWindow.postMessage({ type: 'poele:theme', variables: variablesTheme() }, POELE_ORIGINE);
+  if (codeLocal()) cadre.contentWindow.postMessage({ type: 'poele:acces', code: codeLocal(), qui: prenom() || 'Tribu' }, POELE_ORIGINE);
 });
 
 Modules.register({
@@ -8203,7 +8500,7 @@ Modules.register({
     setTimeout(synchroniser, 0);
     return '<div class="poele-place" data-poele-place></div>';
   },
-  expose: { POELE_ORIGINE, adresseCadre, variablesTheme },
+  expose: { POELE_ORIGINE, adresseCadre, variablesTheme, codeLocal, retenirCode, oublierCode, prenom },
 });
 })();
 // ==== module taches ====
@@ -8478,6 +8775,12 @@ const aujourdhui = () => isoDate(new Date());
 const maintenantIso = () => new Date().toISOString();
 const monMembre = () => state.compte?.member_id || null;
 const nomMembre = (id) => memberById(id)?.nom || '';
+// Pour l'Accueil : tâches non faites dont l'échéance est passée ou aujourd'hui, les plus anciennes d'abord.
+function tachesAFaire(iso = isoDate(new Date())) {
+  return D.taches.filter((t) => !t.fait && t.echeance && t.echeance <= iso)
+    .sort((a, b) => a.echeance.localeCompare(b.echeance) || String(a.heure || '').localeCompare(String(b.heure || '')))
+    .map((t) => ({ id: t.id, titre: t.titre, echeance: t.echeance, heure: t.heure || null, retard: t.echeance < iso, qui: nomMembre(t.responsable) }));
+}
 function nomCompte(userId) {
   if (!userId) return '';
   if (userId === me()) return 'toi';
@@ -9268,7 +9571,7 @@ Modules.register({
     { type: 'taches', libelle: 'Tâches', description: 'Une tâche t\'est confiée, est faite, ou arrive à échéance.' },
     { type: 'liste-depart', libelle: 'Listes de départ', description: 'La veille d\'un départ, ce qui reste à cocher', defaut: false },
   ],
-  expose: { idConfiee, analyseTache, prochaineEcheance, libelleRecurrence, libelleEcheance, groupesTaches, progression, sectionsDe, titreVacances, copieModele, reservationVisible, elementsAccueil, MODELES, elementsModele },
+  expose: { tachesAFaire, idConfiee, analyseTache, prochaineEcheance, libelleRecurrence, libelleEcheance, groupesTaches, progression, sectionsDe, titreVacances, copieModele, reservationVisible, elementsAccueil, MODELES, elementsModele },
 });
 })();
 // ==== module univers-securite ====

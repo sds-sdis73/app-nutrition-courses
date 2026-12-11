@@ -14,7 +14,7 @@ Ne pas toucher aux fichiers du cœur pour un module : si un point d'extension ma
 | Champ | Type | Rôle |
 |---|---|---|
 | `id` | `string` (`/^[a-z][a-z0-9-]*$/`) | Identifiant unique, **égal au nom du fichier**. C'est aussi l'identifiant d'écran : `state.tab === id`, lien direct `#id`, `switchTab(id)`. |
-| `onglet` | `'poele' \| 'energie' \| 'cuisine' \| 'famille' \| 'plus'` | Onglet où l'écran est rangé. Un module enregistré dans `poele` remplace l'écran d'attente du Poêle. |
+| `onglet` | `'accueil' \| 'poele' \| 'energie' \| 'cuisine' \| 'famille' \| 'plus'` | Onglet où l'écran est rangé. Un module enregistré dans `poele` remplace l'écran d'attente du Poêle. |
 | `segment` | `string` | Libellé court dans la barre de segments de l'onglet (ou ligne du menu Plus). Sans `segment`, l'écran n'apparaît dans aucun menu (sous-écran ouvert par `switchTab`). |
 | `ordre` | `number` (défaut 100) | Position du segment dans l'onglet. |
 | `libelle` | `string \| () => string` | Titre de l'en-tête (`#title`) quand l'écran est affiché. |
