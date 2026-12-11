@@ -132,15 +132,15 @@ function cartePoele() {
       ${e.entretien_requis ? '<p class="small acc-alerte">Entretien à prévoir.</p>' : ''}
       <p class="small muted acc-pied">${esc(ageReleve(age))}${poele.erreur ? ' · relais injoignable' : ''}</p>`;
   }
-  return `<section class="card acc-carte" data-acc-poele>${tete}${corps}</section>`;
+  return `<section class="card acc-carte acc-d-poele" data-acc-poele>${tete}${corps}</section>`;
 }
 
 function carteEnergie() {
   const m = Modules.get('energie');
   const r = m?.resume?.();
   const tete = entete(m?.icone || '', 'Énergie', 'energie');
-  if (!r) return `<section class="card acc-carte">${tete}<p class="muted">Compteur Linky pas encore relié, ou pas encore de relevé.</p></section>`;
-  return `<section class="card acc-carte">${tete}<p class="small muted acc-sous">${esc(r.titre)}</p>
+  if (!r) return `<section class="card acc-carte acc-d-energie">${tete}<p class="muted">Compteur Linky pas encore relié, ou pas encore de relevé.</p></section>`;
+  return `<section class="card acc-carte acc-d-energie">${tete}<p class="small muted acc-sous">${esc(r.titre)}</p>
     <div class="acc-gros">${esc(r.valeur)}</div>${r.detail ? `<p class="small muted">${esc(r.detail)}</p>` : ''}</section>`;
 }
 
@@ -148,10 +148,10 @@ function carteRepas() {
   const C = Modules.get('cuisine-mc')?.expose;
   const tete = entete(ICON.chef, 'Repas du jour', 'planning');
   const j = C?.repasDuJour?.();
-  if (!j) return `<section class="card acc-carte">${tete}<p class="muted">Monsieur Cuisine n'est pas relié.</p></section>`;
-  if (!j.repas.length) return `<section class="card acc-carte">${tete}<p class="muted">Rien de prévu dans le planning Monsieur Cuisine.</p></section>`;
+  if (!j) return `<section class="card acc-carte acc-d-repas">${tete}<p class="muted">Monsieur Cuisine n'est pas relié.</p></section>`;
+  if (!j.repas.length) return `<section class="card acc-carte acc-d-repas">${tete}<p class="muted">Rien de prévu dans le planning Monsieur Cuisine.</p></section>`;
   const quand = j.aujourdhui ? '' : `<p class="small muted acc-sous">Rien aujourd'hui. Prochain : ${esc(isoToDate(j.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>`;
-  return `<section class="card acc-carte">${tete}${quand}<div class="acc-repas">${j.repas.map((r) => `
+  return `<section class="card acc-carte acc-d-repas">${tete}${quand}<div class="acc-repas">${j.repas.map((r) => `
     <button class="acc-repas-l" data-act="cmc-recette" data-id="${esc(r.id)}">
       ${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : `<span class="acc-repas-vide">${ICON.chef}</span>`}
       <span><b>${esc(r.titre)}</b>${r.duree ? `<span class="small muted">${ICON.clock} ${r.duree} min</span>` : ''}</span>
@@ -162,9 +162,9 @@ function carteTaches() {
   const X = Modules.get('taches')?.expose;
   const tete = entete(ICON.check, 'Tâches à faire', 'taches');
   const l = X?.tachesAFaire?.() || [];
-  if (!l.length) return `<section class="card acc-carte">${tete}<p class="muted">Rien d'urgent : tout est fait pour aujourd'hui.</p></section>`;
+  if (!l.length) return `<section class="card acc-carte acc-d-taches">${tete}<p class="muted">Rien d'urgent : tout est fait pour aujourd'hui.</p></section>`;
   const max = 5;
-  return `<section class="card acc-carte">${tete}<ul class="acc-taches">${l.slice(0, max).map((t) => `
+  return `<section class="card acc-carte acc-d-taches">${tete}<ul class="acc-taches">${l.slice(0, max).map((t) => `
     <li><button class="acc-coche" role="checkbox" aria-checked="false" aria-label="Fait : ${esc(t.titre)}" data-act="accueil-cocher" data-id="${esc(t.id)}"></button>
       <button class="acc-tache" data-act="taches-ouvrir" data-id="${esc(t.id)}"><span>${esc(t.titre)}</span>
         <span class="small ${t.retard ? 'acc-retard' : 'muted'}">${t.retard ? 'En retard' : 'Aujourd\'hui'}${t.heure ? ` · ${esc(t.heure.slice(0, 5))}` : ''}${t.qui ? ` · ${esc(t.qui)}` : ''}</span></button></li>`).join('')}</ul>

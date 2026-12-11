@@ -34,3 +34,23 @@
 .acc-tache { flex: 1; min-width: 0; display: grid; gap: 1px; background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .acc-tache > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acc-retard { color: var(--danger, #c0392b); font-weight: 700; }
+
+/* Matières des résumés (définies par l'univers ; sans elles, les cartes restent blanches). */
+.acc-d-poele { background: var(--d-poele, var(--surface)); color: var(--d-poele-ink, var(--text)); }
+.acc-d-poele .acc-ico, .acc-d-poele .acc-gros { color: var(--d-poele-acc, inherit); }
+.acc-d-poele .acc-pastille.ok { background: var(--d-poele-acc, #d8f0e6); color: #fff; }
+.acc-d-poele .muted { color: color-mix(in srgb, var(--d-poele-ink, var(--text)) 78%, transparent); }
+.acc-d-energie { background: var(--d-energie, var(--surface)); }
+.acc-d-repas { background: var(--d-repas, var(--surface)); color: var(--d-repas-ink, var(--text)); }
+.acc-d-repas .acc-ico { color: var(--primary); }
+.acc-d-repas .acc-repas-vide { background: rgba(255, 255, 255, .55); }
+.acc-d-taches { background: var(--d-taches, var(--surface)); }
+:root[data-univers="ferme"] .acc { gap: 14px; }
+:root[data-univers="ferme"] .acc-salut { padding: 6px 2px 6px; }
+:root[data-univers="ferme"] .acc-salut h1 { font-family: var(--display); font-weight: 400; font-size: 34px; letter-spacing: -.01em; }
+:root[data-univers="ferme"] .acc-carte { padding: 16px 18px 18px; gap: 8px; }
+:root[data-univers="ferme"] .acc-tete h2 { font-family: var(--display); font-weight: 400; font-size: 20px; }
+:root[data-univers="ferme"] .acc-gros { font-family: var(--display); font-weight: 400; font-size: 52px; letter-spacing: -.01em; }
+:root[data-univers="ferme"] .acc-d-energie .acc-gros { font-size: 36px; color: var(--ink); }
+:root[data-univers="ferme"] .acc-coche { border-color: #C9C2B6; border-radius: 9px; }
+:root[data-univers="ferme"] .acc-repas-l img, :root[data-univers="ferme"] .acc-repas-vide { width: 52px; height: 52px; border-radius: 14px; }

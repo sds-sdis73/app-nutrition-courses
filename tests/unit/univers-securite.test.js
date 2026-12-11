@@ -32,14 +32,14 @@ const PAIRES = [['ink', 'bg'], ['ink', 'surface'], ['ink', 'surface-2'], ['muted
   ['u-tab-ink', 'u-tab-bg'], ['u-tab-actif', 'u-tab-bg'], ['u-tab-on', 'u-tab-on-bg']];
 
 describe('univers graphiques', () => {
-  test('6 choix : Lauze et mélèze (par défaut) et 5 univers', () => {
-    assert.deepEqual(plain(U.UNIVERS.map((u) => u.id)), ['lauze', 'carnet', 'washi', 'herbier', 'cocon', 'kermesse']);
-    assert.equal(U.universDe('inconnu').id, 'lauze');
-    assert.equal(U.universDe('classique').id, 'lauze', 'l\'ancien style bande dessinée revient au défaut');
+  test('6 choix : Corps de ferme (par défaut) et 5 univers', () => {
+    assert.deepEqual(plain(U.UNIVERS.map((u) => u.id)), ['ferme', 'carnet', 'washi', 'herbier', 'cocon', 'kermesse']);
+    assert.equal(U.universDe('inconnu').id, 'ferme');
+    assert.equal(U.universDe('classique').id, 'ferme', 'l\'ancien style bande dessinée revient au défaut');
     assert.ok(U.universValide('herbier') && !U.universValide('pixel'));
     assert.match(U.policesUrl(U.universDe('washi')), /^https:\/\/fonts\.googleapis\.com\/css2\?family=Shippori\+Mincho.*&display=swap$/);
   });
-  for (const id of ['lauze', 'carnet', 'washi', 'herbier', 'cocon', 'kermesse']) {
+  for (const id of ['ferme', 'carnet', 'washi', 'herbier', 'cocon', 'kermesse']) {
     test(`${id} : contraste ≥ 4,5:1 pour chaque paire texte/fond`, () => {
       const t = jetons(id);
       const echecs = [];
@@ -55,8 +55,8 @@ describe('univers graphiques', () => {
       assert.deepEqual(echecs, []);
     });
   }
-  test('chaque univers définit tous les jetons de Lauze et mélèze', () => {
-    const base = Object.keys(jetons('lauze'));
+  test('chaque univers définit tous les jetons de Corps de ferme', () => {
+    const base = Object.keys(jetons('ferme'));
     for (const id of ['carnet', 'washi', 'herbier', 'cocon', 'kermesse']) {
       const t = jetons(id);
       assert.deepEqual(base.filter((k) => !(k in t)), [], id);
