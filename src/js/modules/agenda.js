@@ -809,8 +809,7 @@ function reglages() {
     <h3 class="agenda-h3">Afficher dans l'agenda</h3>
     <div class="card agenda-carte agenda-affichage">${AFFICHAGE.map(([k, l]) => `<label class="check"><input type="checkbox" data-aff="${k}" ${affiche(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>
     <p class="muted small">Vacances : calendrier scolaire de l'Éducation nationale (académie de ${ACADEMIE}). Jours fériés : calendrier.api.gouv.fr. Mis à jour chaque semaine et gardés pour une utilisation hors ligne.</p>
-    <button class="btn block" data-x="maj">${ICO.cal} Mettre à jour les vacances et les jours fériés</button>
-    ${Modules.get('agenda-synchro') ? `<h3 class="agenda-h3">Autres agendas</h3><p class="muted small">L'agenda de la famille dans ton iPhone, Google ou Outlook, leurs événements ici, et iCloud dans les deux sens.</p><button class="btn block" data-act="agenda-synchro-ouvrir">${ICO.rep} Agendas reliés</button>` : ''}`);
+    <button class="btn block" data-x="maj">${ICO.cal} Mettre à jour les vacances et les jours fériés</button>`);
   const dessiner = () => {
     const box = $('[data-couleurs]', el);
     if (!box) return;

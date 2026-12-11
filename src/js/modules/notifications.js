@@ -14,7 +14,6 @@ const TYPES_NOTIF = [
   { type: 'briefing', groupe: 'famille', libelle: 'Briefing du soir', description: 'Demain pour chacun : qui dépose qui, repas, événements, tâches, séance.', defaut: true },
   { type: 'evenements', groupe: 'famille', libelle: 'Rappels d\'événements', description: 'Avant chaque événement de l\'agenda qui te concerne.', defaut: true },
   { type: 'taches', groupe: 'famille', libelle: 'Tâches', description: 'Une tâche t\'est confiée, est faite, ou arrive à échéance.', defaut: true },
-  { type: 'messages', groupe: 'famille', libelle: 'Messages', description: 'Un nouveau message de la famille.', defaut: true },
   { type: 'agenda_modifs', groupe: 'famille', libelle: 'Modifications de l\'agenda', description: 'Quelqu\'un d\'autre ajoute, déplace ou supprime un événement.', defaut: false },
   { type: 'courses_modif', groupe: 'cuisine', libelle: 'Liste de courses modifiée', description: 'Quelqu\'un ajoute des articles pendant que tu fais les courses.', defaut: false },
   { type: 'courses', groupe: 'cuisine', libelle: 'Liste de courses prête', description: 'Le jour et l\'heure de ton choix.', defaut: true },

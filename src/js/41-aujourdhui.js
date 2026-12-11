@@ -131,33 +131,12 @@ function renderToday() {
   const hero = `<div class="hero hero-pet">${scene}
       <div class="rings">${ring(eatenSoFar, nd.kcal, 'var(--primary)', `${eatenSoFar} / ${nd.kcal} kcal`, 'mangé')}${ring(ex.active, Number(me.objectif_kcal_actives) || 300, 'var(--mango-strong)', `${ex.active} / ${me.objectif_kcal_actives || 300} kcal`, 'activité')}${ring(water / 1000, wGoal / 1000, 'var(--sky)', `${fmtL(water)} / ${fmtL(wGoal)}`, 'eau')}</div>
       ${members.length > 1 ? `<div class="famille">${members.map((x) => { const cx = companionOf(x); return `<button class="fam ${x.id === me.id ? 'on' : ''}" data-act="famille" data-m="${x.id}">${cx ? companionSvg(cx, 'content', 40) : `<span class="thumb ph" style="width:40px;height:40px;border-radius:50%">${esc(x.nom[0])}</span>`}<span>${esc(x.nom)}</span></button>`; }).join('')}</div>` : ''}</div>`;
-  WidgetSync.schedule(me, { date: iso, nom: me.nom, kcal: eatenSoFar, besoin: nd.kcal, actif: ex.active, actifObj: Number(me.objectif_kcal_actives) || 300, eau: water, eauObj: wGoal,
-    prochain: nextMeal ? `${nextMeal.slot === 'midi' ? 'Midi' : 'Soir'} : ${recipeById(nextMeal.recipe_id)?.title || ''}` : '',
-    compagnon: c ? { nom: c.nom, espece: c.espece, coquillages: c.coquillages, serie: c.serie, humeur: mood, message: c.messages === false ? '' : pick(mood, c) } : null });
   if (c && !Pet.greeted) { Pet.greeted = true; Pet.play('hello', `${greet} ${me.nom} ! ${today.getHours() < 11 ? 'Bien dormi ?' : 'Content·e de te voir !'}`); }
   return `${head}${hero}
     <div class="quick3"><button class="btn" data-act="journal-add" data-slot="${defaultSlot()}">🍽️ Repas</button><button class="btn" data-act="eau-add" data-ml="250">💧 +250 ml</button><button class="btn" data-act="activite-add">🏃 Activité</button></div>
     <h3 class="tl-head">La journée de ${esc(me.nom)}</h3>
     <ol class="timeline">${timeline}</ol>`;
 }
-// Widget iPhone (Scriptable) : l'app publie le résumé du jour dans resume_jour (table facultative), au plus toutes les 4 s et seulement s'il change.
-const WidgetSync = {
-  last: '', timer: null, off: false,
-  schedule(m, data) {
-    if (this.off || state.offline || !m) return;
-    const json = JSON.stringify(data);
-    if (json === this.last) return;
-    clearTimeout(this.timer);
-    this.timer = setTimeout(async () => {
-      try {
-        const { error } = await db.from(T.resume).upsert({ ...own(), member_id: m.id, date: data.date, data: { ...data, maj: new Date().toISOString() }, updated_at: new Date().toISOString() }, { onConflict: 'member_id,date' });
-        if (error) { if (/relation|does not exist|schema cache/i.test(error.message)) this.off = true; return; }
-        this.last = json;
-      } catch { /* hors ligne : on réessaiera au prochain affichage */ }
-    }, 4000);
-  },
-};
-const WIDGET_URL = 'widget/miam-et-moi.js';
 // Liaison Monsieur Cuisine (lecture seule) : la fonction serveur « monsieur-cuisine » garde les jetons chiffrés
 // et synchronise planning, liste de courses et recettes toutes les heures dans mc_planning, mc_courses, mc_recettes.
 function mcSheet() {
@@ -217,25 +196,6 @@ function mcSheet() {
       toast(`Monsieur Cuisine relié : ${r.stats.planning} repas, ${r.stats.courses} articles, ${r.stats.recettes} recettes`);
       await draw();
     } catch (err) { btn.disabled = false; btn.textContent = 'Valider la connexion'; fail(err); }
-  });
-}
-function widgetSheet() {
-  const el = openSheet(`${sheetHead('Widget iPhone')}
-    <p class="muted small" style="margin-top:0">Le widget affiche ton compagnon, les calories, l'eau et l'activité du jour sur l'écran d'accueil, avec des boutons Noter et +250 ml. Il passe par l'app gratuite <b>Scriptable</b> : rien à publier sur l'App Store.</p>
-    <ol class="steps">
-      <li>Installe <b>Scriptable</b> depuis l'App Store (gratuit).</li>
-      <li>Touche <b>Copier le script</b> ci-dessous.</li>
-      <li>Dans Scriptable : <b>+</b> en haut à droite, colle le texte, nomme le script <b>Tribu</b>, puis touche ▶︎. Saisis ton e-mail et ton mot de passe Tribu (ils restent dans le trousseau de ton iPhone).</li>
-      <li>Sur l'écran d'accueil : appui long, <b>+</b>, <b>Scriptable</b>, taille <b>moyenne</b>, puis appui long sur le widget › <b>Modifier le widget</b> › Script : <b>Tribu</b>.</li>
-    </ol>
-    <button class="btn primary block" data-x="copy">Copier le script</button>
-    <p class="muted small">Le widget se met à jour quand iOS le décide (en général toutes les 15 à 30 minutes) et à chaque ouverture de Tribu. « +250 ml » s'enregistre directement depuis le widget ; « Noter » ouvre l'app.</p>`);
-  $('[data-x="copy"]', el).addEventListener('click', async () => {
-    try {
-      const txt = await (await fetch(WIDGET_URL, { cache: 'no-store' })).text();
-      await navigator.clipboard.writeText(txt);
-      toast('Script copié : colle-le dans Scriptable');
-    } catch { window.open(WIDGET_URL, '_blank'); }
   });
 }
 // Actions demandées par adresse (widget, raccourcis) : ?action=noter | eau | activite | peser

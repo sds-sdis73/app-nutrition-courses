@@ -17,10 +17,10 @@ describe('registre des modules', () => {
     const seg = (o) => plain(app.Modules.vues(o).map((m) => m.id));
     // Accueil s'ouvre sur la famille ; Famille et Cuisine tiennent en 4 sous-menus (Carnet dans Plus, Batch masqué par défaut).
     assert.deepEqual(seg('accueil'), ['accueil-famille', 'aujourdhui', 'suivi']);
-    assert.deepEqual(seg('famille'), ['agenda', 'taches', 'messages', 'photos']);
+    assert.deepEqual(seg('famille'), ['agenda', 'taches']);
     assert.deepEqual(seg('cuisine'), ['planning', 'courses', 'recettes', 'scan']);
     assert.deepEqual(seg('forme'), ['forme']);
-    assert.deepEqual(seg('plus'), ['carnet', 'energie', 'reglages', 'univers', 'notifications', 'agenda-synchro', 'monsieur-cuisine', 'securite', 'sauvegarde', 'widget']);
+    assert.deepEqual(seg('plus'), ['energie', 'reglages', 'univers', 'notifications', 'monsieur-cuisine', 'securite', 'sauvegarde']);
     app.Modules.masquer('batch', false);
     try { assert.deepEqual(seg('cuisine'), ['planning', 'courses', 'recettes', 'batch', 'scan']); } finally { app.Modules.masquer('batch', true); }
   });

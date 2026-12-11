@@ -92,7 +92,6 @@ const ACTIONS = {
   'pesee': () => peseeSheet(),
   'weight-apply': async (b) => { const m = memberById(b.dataset.m); if (!m) return; try { await Data.saveMember({ ...m, kcal_perso: Number(b.dataset.kcal) }); toast(`Objectif ajusté : ${b.dataset.kcal} kcal/jour`); render(); } catch (e) { fail(e); } },
   'weight-later': (b) => { store.set(`weightLater:${b.dataset.m}`, isoDate(new Date())); render(); },
-  'widget-help': () => widgetSheet(),
   'mc-sheet': () => mcSheet(),
   'journal-del': async (b) => { try { await Data.deleteJournal(b.dataset.id); render(); } catch (e) { fail(e); } },
   'have-item': async (b) => {

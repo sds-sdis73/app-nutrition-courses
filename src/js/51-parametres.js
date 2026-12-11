@@ -9,7 +9,6 @@ function openSettings() {
       <button class="btn small" data-x="logout">Se déconnecter</button></div>
     <button class="btn block" data-act="basiques" style="margin-bottom:10px">${ICON.cart} Basiques du placard · ${basiques().length}</button>
     <button class="btn block" data-x="rappels" style="margin-bottom:10px">${ICON.clock} Rappels (notifications)</button>
-    <button class="btn block" data-act="widget-help" style="margin-bottom:10px">📱 Widget iPhone</button>
     <button class="btn block" data-act="mc-sheet" style="margin-bottom:10px">🍲 Monsieur Cuisine</button>
     <button class="btn block" data-act="compagnon" style="margin-bottom:10px">${ICON.sparkle} Mon compagnon</button>
     <button class="btn soft block" data-x="foyer" style="margin-bottom:16px">${ICON.users} Mon foyer · ${state.members.length ? `${state.members.length} membre${state.members.length > 1 ? 's' : ''}` : 'à configurer'}</button>

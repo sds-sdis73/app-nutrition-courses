@@ -207,21 +207,6 @@ test('rappels par personne de la fiche d\'un événement : programmés à l\'heu
   assert.equal(+r[0].expire_a, +debut);
 });
 
-test('messages et photos : heures de silence par défaut (22 h à 7 h) même sans réglage enregistré', async () => {
-  const { couper } = await import(pathToFileURL(path.join(__dirname, '..', '..', 'supabase', 'functions', 'messages-notifier', 'regles.js')).href);
-  assert.equal(couper(undefined, {}, 'message', '23:30'), true); // Manon n'a jamais ouvert Plus › Notifications
-  assert.equal(couper(undefined, {}, 'message', '06:59'), true);
-  assert.equal(couper(undefined, {}, 'message', '07:00'), false);
-  assert.equal(couper(undefined, {}, 'photo', '12:00'), false);
-  assert.equal(couper({ silence_actif: false }, {}, 'message', '23:30'), false);
-  assert.equal(couper({ silence_debut: 21, silence_fin: 6 }, {}, 'message', '21:15'), true);
-  assert.equal(couper({ types: { messages: false } }, {}, 'message', '12:00'), true);
-  assert.equal(couper(undefined, { messages: false }, 'message', '12:00'), true);
-  assert.equal(couper(undefined, { photo: false }, 'photo', '12:00'), true);
-  assert.equal(couper({ types: { photo: true } }, { photo: false }, 'photo', '12:00'), false);
-  assert.equal(couper(undefined, { silence: { debut: '13:00', fin: '14:00' } }, 'message', '13:30'), true); // ancienne plage d'un appareil
-});
-
 test('briefing du soir : la file notif_file le réserve à la personne qui l\'a préparé (séances non partagées)', () => {
   const sql = require('node:fs').readFileSync(path.join(__dirname, '..', '..', 'supabase', 'migrations', '2026-11-16_accueil-notifications.sql'), 'utf8');
   const pol = sql.slice(sql.indexOf('create policy "foyer" on public.notif_file'), sql.indexOf('-- 3) Envois déjà faits'));
