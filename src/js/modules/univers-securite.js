@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Module « Univers, sécurité, partage du sport, sauvegarde ».
 // Un seul fichier pour quatre écrans qui partagent la ligne de préférences du compte (table compte_preferences) :
-//   - univers        Plus › Univers : Corps de ferme (par défaut) et 5 autres univers, choisis par chaque compte ;
+//   - univers        un seul univers graphique, « Corps de ferme » (plus d'écran de choix) ;
 //   - securite       Plus › Sécurité : verrouillage Face ID (clé d'accès WebAuthn) + code de secours ;
 //   - sauvegarde     Plus › Sauvegarde : toutes les données du foyer en un fichier JSON, rappel mensuel ;
 //   - univers-securite  partage « tout ou rien » du sport, réglé dans Forme › Réglages,
@@ -14,7 +14,6 @@ const COLONNES_PREFS = ['id', 'user_id', 'foyer_id', 'univers', 'partage_sport',
 const ICO_VERROU = I('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>');
 const ICO_VISAGE = I('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9v4h-1M9.5 16a3.5 3.5 0 0 0 5 0"/>');
 const ICO_EFFACER = I('<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="m17 9-6 6M11 9l6 6"/>');
-const ICO_PALETTE = I('<path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.8-9-7.8z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15.5" cy="7.5" r="1"/>');
 const ICO_COURSE = I('<circle cx="14" cy="4.5" r="1.8"/><path d="m7 21 3-6 3 2v4M6 12l3-4 4 1 2 3 3 1"/>');
 
 // ---------------------------------------------------------------------------
@@ -73,21 +72,6 @@ const UNIVERS = [
   { id: 'ferme', nom: 'Corps de ferme', famille: 'Cuisine de ferme · sobre', fond: '#F6F3EE', polices: 'Young+Serif&family=Rubik:wght@400;500;600',
     texte: 'La pierre du sol, l\'évier en émail, la braise et les plantes : chaque partie de la maison a sa matière, sans fioritures.', policesNoms: 'Young Serif et Rubik',
     ideal: 'tous les jours ; chaleureux et calme.' },
-  { id: 'carnet', nom: 'Carnet de bord', famille: 'Papeterie · bullet journal', fond: '#FAFAF6', polices: 'Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700',
-    texte: 'La semaine s\'écrit comme dans un carnet à spirale : papier pointé, stylo bille bleu, surligneur jaune et bouts de ruban adhésif.', policesNoms: 'Gochi Hand et Atkinson Hyperlegible',
-    ideal: 'les listes, les cases à cocher, l\'agenda tenu à la main.' },
-  { id: 'washi', nom: 'Washi', famille: 'Japonais minimal', fond: '#F3F2EE', polices: 'Shippori+Mincho:wght@600&family=Zen+Kaku+Gothic+New:wght@400;500;700',
-    texte: 'Beaucoup de vide, des filets fins, l\'encre noire et un seul rouge vermillon. L\'écran se fait oublier et laisse la journée respirer.', policesNoms: 'Shippori Mincho et Zen Kaku Gothic New',
-    ideal: 'le calme et peu de couleur ; très lisible, très net.' },
-  { id: 'herbier', nom: 'Herbier', famille: 'Nature et botanique', fond: '#E9EEDF', polices: 'Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,600&family=Karla:wght@400;600;700',
-    texte: 'Feuilles pressées, verts de sous-bois et une touche de baie, avec des cartes en forme de feuille. Doux et vivant, comme un carnet de cueillette.', policesNoms: 'Fraunces et Karla',
-    ideal: 'la cuisine, les courses et la forme ; apaisant.' },
-  { id: 'cocon', nom: 'Cocon', famille: 'Doux pastel · cocooning', fond: '#FCEFEA', polices: 'Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800',
-    texte: 'Pêche, menthe et bleu poudré, formes très arrondies et ombres floues comme un plaid. Tout paraît moelleux.', policesNoms: 'Fredoka et Nunito',
-    ideal: 'le fil de la journée, le compagnon, les soirées ; doux pour les yeux.' },
-  { id: 'kermesse', nom: 'Kermesse', famille: 'Maximaliste coloré', fond: '#FFE6EE', polices: 'Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800',
-    texte: 'Confettis, contours épais, ombres décalées en couleur et une typo grasse qui claque. On lit le planning comme une affiche de fête.', policesNoms: 'Bricolage Grotesque',
-    ideal: 'l\'agenda familial et les couleurs ; les enfants adorent.' },
 ];
 const universDe = (id) => UNIVERS.find((u) => u.id === id) || UNIVERS[0];
 const universValide = (id) => UNIVERS.some((u) => u.id === id);
@@ -115,23 +99,6 @@ function appliquerUnivers(id) {
 // Dès le chargement du script : le dernier univers connu sur cet appareil, sans attendre le réseau.
 // L'ancien « Classique » (style bande dessinée) a été retiré : un choix inconnu revient à Corps de ferme.
 appliquerUnivers(store.get('univers', 'ferme'));
-
-const vignette = (u, actuel) => `<li><button type="button" class="us-apercu" data-uapercu="${u.id}" data-act="univers-choisir" data-id="${u.id}" aria-pressed="${u.id === actuel}" aria-label="Univers ${esc(u.nom)}${u.id === actuel ? ' (choisi)' : ''}">
-  <span class="us-apercu-nom">${esc(u.nom)}</span>
-  <span class="us-apercu-carte"><span class="us-apercu-points"><i></i><i></i><i></i></span><span class="us-apercu-ligne"></span></span>
-  <span class="us-apercu-famille">${esc(u.famille)}</span>
-  ${u.id === actuel ? '<span class="us-choisi">Choisi</span>' : '<span class="us-apercu-bouton">Choisir</span>'}</button></li>`;
-
-function renduUnivers() {
-  UNIVERS.forEach(chargerPolices); // les vignettes montrent chaque univers avec ses polices
-  const actuel = universActuel();
-  const u = universDe(actuel);
-  return `<p class="muted" style="margin:0 0 12px">Chacun choisit le sien : ton univers ne change que <b>ton</b> affichage, et te suit sur tes appareils.</p>
-    <ul class="us-grille">${UNIVERS.map((x) => vignette(x, actuel)).join('')}</ul>
-    <section class="card us-detail" aria-live="polite"><h3>${esc(u.nom)}</h3><p>${esc(u.texte)}</p>
-      <p class="muted small">Polices : ${esc(u.policesNoms)}. Idéal pour ${esc(u.ideal)}</p>
-      ${Prefs.dispo === false ? '<p class="muted small">Choix gardé sur cet appareil ; il suivra ton compte après la prochaine mise à jour du serveur.</p>' : ''}</section>`;
-}
 
 // ---------------------------------------------------------------------------
 // (2) Sécurité : verrouillage par Face ID (clé d'accès WebAuthn de l'appareil) et code de secours
@@ -619,30 +586,19 @@ function renduSauvegarde() {
 // ---------------------------------------------------------------------------
 // Enregistrement des écrans
 // ---------------------------------------------------------------------------
+// Un seul univers depuis le 12/12/2026 (« Corps de ferme ») : plus d'écran de choix. Le module reste pour charger
+// les préférences du compte (partage du sport, sauvegarde) ; un ancien choix enregistré n'est plus appliqué.
 Modules.register({
   id: 'univers',
   onglet: 'plus',
-  segment: 'Univers',
-  ordre: 20,
   libelle: 'Univers graphique',
-  icone: ICO_PALETTE,
-  description: 'Couleurs, polices et motifs de ton affichage',
+  visible: () => false,
   tables: { compte_preferences: 'compte_preferences' },
   async charger(force, { horsLigne }) {
     await Prefs.charger({ horsLigne });
-    const u = Prefs.lire().univers;
-    if (universValide(u) && u !== universActuel()) { appliquerUnivers(u); render(); }
+    if (universActuel() !== 'ferme') appliquerUnivers('ferme');
   },
-  rendu: renduUnivers,
-  actions: {
-    'univers-choisir': async (b) => {
-      const u = universDe(b.dataset.id);
-      appliquerUnivers(u.id);
-      render();
-      toast(`Univers « ${u.nom} » choisi`);
-      try { await Prefs.enregistrer({ univers: u.id }); } catch (e) { fail(e, 'Choix gardé sur cet appareil seulement'); }
-    },
-  },
+  rendu: () => '',
   expose: { UNIVERS, universDe, universValide, policesUrl },
 });
 

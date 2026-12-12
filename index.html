@@ -1695,7 +1695,7 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
    Geste signature : chaque résumé de l'Accueil dans sa matière (braise, pierre, plante, émail). */
 :root[data-univers="ferme"], [data-uapercu="ferme"] {
   /* Couleurs des membres (agenda, fil, briefing) : six teintes bien distinctes. */
-  --m1: #B8431C; --m2: #3C6FA8; --m3: #3E6B3A; --m4: #A23E6B; --m5: #6B4FA0; --m6: #7A6420;
+  --m1: #B8431C; --m2: #3C6FA8; --m3: #3E6B3A; --m4: #A23E6B; --m5: #127C6E; --m6: #7A6420;
   --bg: #F6F3EE; --surface: #FFFFFF; --surface-2: #EDE8E0; --text: #26302B; --ink: #26302B; --muted: #5F6862;
   --border: #E2DCD2; --primary: #3E6B3A; --primary-strong: #2F5A2C; --primary-soft: #E3EDDD; --on-primary: #FFFFFF; --sage-light: #A9C29E;
   --mint: #3E6B3A; --mint-soft: #E3EDDD; --mango: #F2D9BF; --mango-strong: #8A5A1F; --mango-soft: #F8ECDF; --sky: #3C6FA8;
@@ -1707,96 +1707,6 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
   --u-w-titre: 400; --u-style-titre: normal; --u-ls-titre: 0; --u-titre-echelle: 1.1;
   --u-tab-bg: #FFFFFF; --u-tab-ink: #5F6862; --u-tab-actif: #2F5A2C; --u-tab-on: #FFFFFF; --u-tab-on-bg: #3E6B3A; --u-tab-bord: 1px solid #E2DCD2;
   --u-icone: 1.8; --u-surligne: none;
-}
-
-/* ---------- Carnet de bord : papeterie, bullet journal ---------- */
-:root[data-univers="carnet"], [data-uapercu="carnet"] {
-  /* Couleurs des membres (agenda, fil, briefing) : six teintes bien distinctes. */
-  --m1: #2D47C9; --m2: #D9480F; --m3: #0F766E; --m4: #B83280; --m5: #7C3AED; --m6: #8A6D00;
-  --bg: #FAFAF6; --surface: #FFFFFF; --surface-2: #EEF2FA; --text: #1E2A5A; --ink: #1E2A5A; --muted: #4A5478;
-  --border: #C9D2E6; --primary: #2D47C9; --primary-strong: #2D47C9; --primary-soft: #E3E8FB; --on-primary: #FFFFFF; --sage-light: #9AA8E6;
-  --mint: #2B9BC4; --mint-soft: #E1F1F7; --mango: #FFE86B; --mango-strong: #E9A21B; --mango-soft: #FFF6C4; --sky: #2B9BC4;
-  --ring-track: #E3E8F3; --pop-shadow: #D5DCEC; --danger: #B3261E;
-  --display: "Gochi Hand", "Comic Sans MS", cursive; --shadow: 2px 3px 0 rgba(30, 42, 90, .10); --radius: 6px;
-  --u-texte: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
-  --u-ligne: #1E2A5A; --u-bord: 1.5px; --u-r-btn: 6px; --u-r-puce: 6px; --u-r-champ: 6px; --u-sh-btn: 2px 2px 0 #1E2A5A;
-  --u-motif: linear-gradient(90deg, transparent 22px, #F3A9B7 22px, #F3A9B7 23.5px, transparent 23.5px), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Ccircle cx='1.5' cy='1.5' r='1.1' fill='%23B8C6E4'/%3E%3C/svg%3E");
-  --u-motif-taille: auto, 18px 18px;
-  --u-w-titre: 400; --u-style-titre: normal; --u-ls-titre: 0; --u-titre-echelle: 1.18;
-  --u-tab-bg: #FFFFFF; --u-tab-ink: #4A5478; --u-tab-actif: #1E2A5A; --u-tab-on: #1E2A5A; --u-tab-on-bg: #FFE86B; --u-tab-bord: 1.5px dashed #1E2A5A;
-  --u-icone: 1.9; --u-surligne: linear-gradient(transparent 58%, #FFE86B 58%, #FFE86B 92%, transparent 92%);
-}
-
-/* ---------- Washi : japonais minimal ---------- */
-:root[data-univers="washi"], [data-uapercu="washi"] {
-  /* Couleurs des membres (agenda, fil, briefing) : six teintes bien distinctes. */
-  --m1: #A82C22; --m2: #2F4A6D; --m3: #5B7A2F; --m4: #C08A1F; --m5: #7A4F9A; --m6: #8A8A84;
-  --bg: #F3F2EE; --surface: #FBFBF9; --surface-2: #ECEAE3; --text: #1C1C1A; --ink: #1C1C1A; --muted: #57564F;
-  --border: #D9D6CC; --primary: #1C1C1A; --primary-strong: #A82C22; --primary-soft: #F3E3E0; --on-primary: #F3F2EE; --sage-light: #D9A39C;
-  --mint: #2F4A6D; --mint-soft: #E4E9EF; --mango: #E8DDC4; --mango-strong: #9A7A35; --mango-soft: #F1ECE0; --sky: #2F4A6D;
-  --ring-track: #E3E0D7; --pop-shadow: #D9D6CC; --danger: #A82C22;
-  --display: "Shippori Mincho", "Hiragino Mincho ProN", "Times New Roman", serif; --shadow: none; --radius: 0px;
-  --u-texte: "Zen Kaku Gothic New", "Hiragino Sans", "Helvetica Neue", sans-serif;
-  --u-ligne: #D9D6CC; --u-bord: 1px; --u-r-btn: 0px; --u-r-puce: 0px; --u-r-champ: 0px; --u-sh-btn: none;
-  --u-motif: none; --u-motif-taille: auto;
-  --u-w-titre: 600; --u-style-titre: normal; --u-ls-titre: .04em; --u-titre-echelle: 1;
-  --u-tab-bg: #F3F2EE; --u-tab-ink: #57564F; --u-tab-actif: #A82C22; --u-tab-on: #A82C22; --u-tab-on-bg: transparent; --u-tab-bord: 1px solid #D9D6CC;
-  --u-icone: 1.4; --u-surligne: none;
-}
-
-/* ---------- Herbier : nature et botanique ---------- */
-:root[data-univers="herbier"], [data-uapercu="herbier"] {
-  /* Couleurs des membres (agenda, fil, briefing) : six teintes bien distinctes. */
-  --m1: #2F5D3A; --m2: #2E86AB; --m3: #C2571A; --m4: #8C3B5A; --m5: #A89A2A; --m6: #6B57A8;
-  --bg: #E9EEDF; --surface: #F8FAF2; --surface-2: #DDE7CF; --text: #1F3324; --ink: #1F3324; --muted: #46584A;
-  --border: #B7C6A8; --primary: #2F5D3A; --primary-strong: #2F5D3A; --primary-soft: #E3ECD6; --on-primary: #F8FAF2; --sage-light: #9FBF95;
-  --mint: #5E9B6A; --mint-soft: #DCEBD7; --mango: #E4D9A6; --mango-strong: #C08A1F; --mango-soft: #F1ECCF; --sky: #3F7E99;
-  --ring-track: #DCE4D0; --pop-shadow: #B7C6A8; --danger: #8C3B5A;
-  --display: "Fraunces", "Iowan Old Style", Georgia, serif; --shadow: 0 1px 0 rgba(31, 51, 36, .06), 0 10px 24px -16px rgba(31, 51, 36, .45); --radius: 26px 6px 26px 6px;
-  --u-texte: "Karla", "Avenir Next", "Helvetica Neue", sans-serif;
-  --u-ligne: #B7C6A8; --u-bord: 1px; --u-r-btn: 999px 999px 999px 6px; --u-r-puce: 999px; --u-r-champ: 14px 4px 14px 4px; --u-sh-btn: none;
-  --u-motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cg fill='none' stroke='%23C9D5BA' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M20 90 Q30 60 52 40'/%3E%3Cpath d='M30 70 q-12 -4 -16 -14 q12 0 16 14z'/%3E%3Cpath d='M38 58 q12 -8 20 -2 q-10 8 -20 2z'/%3E%3Cpath d='M44 50 q-8 -12 -4 -22 q8 8 4 22z'/%3E%3Ccircle cx='86' cy='86' r='2.4'/%3E%3Ccircle cx='94' cy='80' r='1.8'/%3E%3C/g%3E%3C/svg%3E");
-  --u-motif-taille: 110px 110px;
-  --u-w-titre: 600; --u-style-titre: italic; --u-ls-titre: 0; --u-titre-echelle: 1;
-  --u-tab-bg: #F8FAF2; --u-tab-ink: #46584A; --u-tab-actif: #2F5D3A; --u-tab-on: #F8FAF2; --u-tab-on-bg: #2F5D3A; --u-tab-bord: 1px solid #B7C6A8;
-  --u-icone: 1.6; --u-surligne: none;
-}
-
-/* ---------- Cocon : doux pastel ---------- */
-:root[data-univers="cocon"], [data-uapercu="cocon"] {
-  /* Couleurs des membres (agenda, fil, briefing) : six teintes bien distinctes. */
-  --m1: #E0705A; --m2: #5B8FCF; --m3: #3FA88C; --m4: #9A6BB0; --m5: #D9A93A; --m6: #D6589A;
-  --bg: #FCEFEA; --surface: #FFFFFF; --surface-2: #EAF5F1; --text: #3D3550; --ink: #3D3550; --muted: #625A74;
-  --border: #EADBD5; --primary: #F6BBAA; --primary-strong: #7A4E8A; --primary-soft: #FDE3DA; --on-primary: #3D3550; --sage-light: #F6BBAA;
-  --mint: #6FC0A6; --mint-soft: #E3F4EE; --mango: #FFE3A3; --mango-strong: #E9C15B; --mango-soft: #FFF3D6; --sky: #7BA7D9;
-  --ring-track: #F6E9E4; --pop-shadow: #F4E7E2; --danger: #A63D40;
-  --display: "Fredoka", "Arial Rounded MT Bold", "Helvetica Neue", sans-serif; --shadow: 0 14px 30px -18px rgba(120, 80, 100, .45); --radius: 28px;
-  --u-texte: "Nunito", "Avenir Next", "Helvetica Neue", sans-serif;
-  --u-ligne: transparent; --u-bord: 0px; --u-r-btn: 999px; --u-r-puce: 999px; --u-r-champ: 18px; --u-sh-btn: 0 8px 18px -10px rgba(240, 138, 126, .9);
-  --u-motif: radial-gradient(circle at 12% 6%, #FFD8CB 0, transparent 38%), radial-gradient(circle at 96% 34%, #DCEBFA 0, transparent 36%), radial-gradient(circle at 20% 92%, #DFF3EA 0, transparent 34%);
-  --u-motif-taille: auto;
-  --u-w-titre: 600; --u-style-titre: normal; --u-ls-titre: 0; --u-titre-echelle: 1;
-  --u-tab-bg: #FFFFFF; --u-tab-ink: #625A74; --u-tab-actif: #3D3550; --u-tab-on: #3D3550; --u-tab-on-bg: #FFE3A3; --u-tab-bord: 0 solid transparent;
-  --u-icone: 2; --u-surligne: none;
-}
-
-/* ---------- Kermesse : maximaliste coloré ---------- */
-:root[data-univers="kermesse"], [data-uapercu="kermesse"] {
-  /* Couleurs des membres (agenda, fil, briefing) : six teintes bien distinctes. */
-  --m1: #2B3BDB; --m2: #FF4F8B; --m3: #10B39A; --m4: #FFB000; --m5: #8B2FC9; --m6: #E8590C;
-  --bg: #FFE6EE; --surface: #FFFFFF; --surface-2: #DDF5EE; --text: #1A1446; --ink: #1A1446; --muted: #3E3770;
-  --border: #CFC8EA; --primary: #2B3BDB; --primary-strong: #2B3BDB; --primary-soft: #E3E6FF; --on-primary: #FFFFFF; --sage-light: #FF8FB4;
-  --mint: #10B39A; --mint-soft: #DDF5EE; --mango: #FFD23F; --mango-strong: #FFB000; --mango-soft: #FFF4C7; --sky: #2B3BDB;
-  --ring-track: #F1E9F5; --pop-shadow: #FF4F8B; --danger: #B4123F;
-  --display: "Bricolage Grotesque", "Arial Black", sans-serif; --shadow: 5px 5px 0 #FF4F8B; --radius: 18px;
-  --u-texte: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
-  --u-ligne: #1A1446; --u-bord: 2.5px; --u-r-btn: 14px; --u-r-puce: 999px; --u-r-champ: 12px; --u-sh-btn: 3px 3px 0 #1A1446;
-  /* Confettis plus petits et plus clairs que la maquette : ils restent derrière le contenu, jamais derrière un titre. */
-  --u-motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cpath d='M14 22 l10 -10 l4 14z' fill='%23FFD0E0'/%3E%3Ccircle cx='96' cy='20' r='6' fill='none' stroke='%23D6D9FF' stroke-width='3'/%3E%3Cpath d='M60 64 q6 -8 12 0 t12 0 t12 0' fill='none' stroke='%23BDEBDF' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='18' y='96' width='10' height='10' fill='%23FFEBA6' transform='rotate(20 23 101)'/%3E%3Ccircle cx='118' cy='104' r='4' fill='%23FFD0E0'/%3E%3C/svg%3E");
-  --u-motif-taille: 170px 170px;
-  --u-w-titre: 800; --u-style-titre: normal; --u-ls-titre: -.02em; --u-titre-echelle: 1;
-  --u-tab-bg: #FFD23F; --u-tab-ink: #1A1446; --u-tab-actif: #1A1446; --u-tab-on: #FFD23F; --u-tab-on-bg: #1A1446; --u-tab-bord: 2.5px solid #1A1446;
-  --u-icone: 2.2; --u-surligne: none;
 }
 
 /* ==========================================================================
@@ -1863,7 +1773,6 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 :root[data-univers] .tabbar button { color: var(--u-tab-ink); }
 :root[data-univers] .tabbar button[aria-current="page"] { color: var(--u-tab-actif); }
 :root[data-univers] .tabbar button[aria-current="page"] svg { background: var(--u-tab-on-bg); color: var(--u-tab-on); box-shadow: none; }
-:root[data-univers="washi"] .tabbar button[aria-current="page"] span { border-bottom: 2px solid currentColor; }
 
 /* Icônes : épaisseur du trait propre à l'univers */
 :root[data-univers] .tabbar svg, :root[data-univers] .btn svg, :root[data-univers] .icon-btn svg,
@@ -1893,11 +1802,6 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 :root[data-univers] .scan-hero .btn { background: var(--surface); color: var(--ink); }
 :root[data-univers] .plus-ico, :root[data-univers] .bientot-ico { background: var(--primary-soft); color: var(--primary-strong); border-radius: var(--u-r-champ, 10px); }
 :root[data-univers] .plus-ligne + .plus-ligne { border-top-color: var(--border); }
-:root[data-univers="carnet"] .card.hero::before {
-  content: ""; position: absolute; top: -9px; left: calc(50% - 30px); width: 60px; height: 18px;
-  background: color-mix(in srgb, var(--mango) 75%, transparent); transform: rotate(-4deg); pointer-events: none;
-}
-:root[data-univers="carnet"] .card.hero { position: relative; }
 
 /* Module Forme : ses ambiances de montagne cèdent la place à l'univers choisi */
 :root[data-univers] .forme[data-amb], :root[data-univers] .forme:not([data-amb]) {
@@ -1908,42 +1812,6 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) { :root[data-univers] .btn:active:not(:disabled) { transform: none; } }
-
-/* ==========================================================================
-   Plus › Univers : vignettes d'aperçu
-   ========================================================================== */
-.us-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.us-apercu {
-  display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; text-align: left; padding: 12px; min-height: 172px;
-  background-color: var(--bg); background-image: var(--u-motif); background-size: var(--u-motif-taille);
-  color: var(--ink); font-family: var(--u-texte); border: 2px solid var(--border); border-radius: 16px; cursor: pointer;
-}
-.us-apercu[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
-.us-apercu:focus-visible { outline: 3px solid var(--primary-strong); outline-offset: 2px; }
-.us-apercu-nom {
-  font-family: var(--display); font-weight: var(--u-w-titre); font-style: var(--u-style-titre); letter-spacing: var(--u-ls-titre);
-  font-size: 19px; line-height: 1.15; overflow-wrap: anywhere; background: var(--bg); align-self: flex-start; padding: 0 3px; border-radius: 4px;
-}
-.us-apercu-carte {
-  display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--surface);
-  border: var(--u-bord) solid var(--u-ligne); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0;
-}
-.us-apercu-points { display: flex; gap: 4px; flex: none; }
-.us-apercu-points i { width: 10px; height: 10px; border-radius: 50%; display: block; }
-.us-apercu-points i:nth-child(1) { background: var(--primary); }
-.us-apercu-points i:nth-child(2) { background: var(--mint); }
-.us-apercu-points i:nth-child(3) { background: var(--mango-strong, var(--mango)); }
-.us-apercu-ligne { flex: 1; min-width: 0; height: 8px; border-radius: 4px; background: var(--surface-2); }
-.us-apercu-bouton {
-  margin-top: auto; align-self: flex-start; display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px;
-  background: var(--primary); color: var(--on-primary); border: var(--u-bord) solid var(--u-ligne); border-radius: var(--u-r-btn);
-  box-shadow: var(--u-sh-btn); font-weight: 700; font-size: 13px;
-}
-.us-apercu-famille { font-size: 13px; color: var(--muted); line-height: 1.3; }
-.us-choisi { font-size: 12px; font-weight: 700; color: var(--ink); background: var(--mango-soft); border-radius: 999px; padding: 2px 8px; align-self: flex-start; }
-.us-detail { padding: 16px; margin-top: 16px; }
-.us-detail h3 { margin: 0 0 4px; }
-.us-detail p { margin: 6px 0 0; }
 
 /* ==========================================================================
    Plus › Sécurité et écran de verrouillage
@@ -3773,7 +3641,7 @@ Forme.install = function install() {
 // ---------------------------------------------------------------------------
 const APP_NAME = 'Tribu';
 // À incrémenter à chaque publication, avec la même valeur dans version.json.
-const APP_VERSION = '2026-12-12.1';
+const APP_VERSION = '2026-12-12.2';
 const SUPABASE_URL = 'https://svugddkrptqpjmywhorb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2dWdkZGtycHRxcGpteXdob3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5MjU5NDgsImV4cCI6MjEwODUwMTk0OH0.63RETgf7rbVMquGV-7ooY3qn-Qf31uVCA3ZBfqBvFcI';
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -9654,7 +9522,7 @@ Modules.register({
 // ---------------------------------------------------------------------------
 // Module « Univers, sécurité, partage du sport, sauvegarde ».
 // Un seul fichier pour quatre écrans qui partagent la ligne de préférences du compte (table compte_preferences) :
-//   - univers        Plus › Univers : Corps de ferme (par défaut) et 5 autres univers, choisis par chaque compte ;
+//   - univers        un seul univers graphique, « Corps de ferme » (plus d'écran de choix) ;
 //   - securite       Plus › Sécurité : verrouillage Face ID (clé d'accès WebAuthn) + code de secours ;
 //   - sauvegarde     Plus › Sauvegarde : toutes les données du foyer en un fichier JSON, rappel mensuel ;
 //   - univers-securite  partage « tout ou rien » du sport, réglé dans Forme › Réglages,
@@ -9667,7 +9535,6 @@ const COLONNES_PREFS = ['id', 'user_id', 'foyer_id', 'univers', 'partage_sport',
 const ICO_VERROU = I('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>');
 const ICO_VISAGE = I('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9v4h-1M9.5 16a3.5 3.5 0 0 0 5 0"/>');
 const ICO_EFFACER = I('<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="m17 9-6 6M11 9l6 6"/>');
-const ICO_PALETTE = I('<path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.8-9-7.8z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15.5" cy="7.5" r="1"/>');
 const ICO_COURSE = I('<circle cx="14" cy="4.5" r="1.8"/><path d="m7 21 3-6 3 2v4M6 12l3-4 4 1 2 3 3 1"/>');
 
 // ---------------------------------------------------------------------------
@@ -9726,21 +9593,6 @@ const UNIVERS = [
   { id: 'ferme', nom: 'Corps de ferme', famille: 'Cuisine de ferme · sobre', fond: '#F6F3EE', polices: 'Young+Serif&family=Rubik:wght@400;500;600',
     texte: 'La pierre du sol, l\'évier en émail, la braise et les plantes : chaque partie de la maison a sa matière, sans fioritures.', policesNoms: 'Young Serif et Rubik',
     ideal: 'tous les jours ; chaleureux et calme.' },
-  { id: 'carnet', nom: 'Carnet de bord', famille: 'Papeterie · bullet journal', fond: '#FAFAF6', polices: 'Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700',
-    texte: 'La semaine s\'écrit comme dans un carnet à spirale : papier pointé, stylo bille bleu, surligneur jaune et bouts de ruban adhésif.', policesNoms: 'Gochi Hand et Atkinson Hyperlegible',
-    ideal: 'les listes, les cases à cocher, l\'agenda tenu à la main.' },
-  { id: 'washi', nom: 'Washi', famille: 'Japonais minimal', fond: '#F3F2EE', polices: 'Shippori+Mincho:wght@600&family=Zen+Kaku+Gothic+New:wght@400;500;700',
-    texte: 'Beaucoup de vide, des filets fins, l\'encre noire et un seul rouge vermillon. L\'écran se fait oublier et laisse la journée respirer.', policesNoms: 'Shippori Mincho et Zen Kaku Gothic New',
-    ideal: 'le calme et peu de couleur ; très lisible, très net.' },
-  { id: 'herbier', nom: 'Herbier', famille: 'Nature et botanique', fond: '#E9EEDF', polices: 'Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,600&family=Karla:wght@400;600;700',
-    texte: 'Feuilles pressées, verts de sous-bois et une touche de baie, avec des cartes en forme de feuille. Doux et vivant, comme un carnet de cueillette.', policesNoms: 'Fraunces et Karla',
-    ideal: 'la cuisine, les courses et la forme ; apaisant.' },
-  { id: 'cocon', nom: 'Cocon', famille: 'Doux pastel · cocooning', fond: '#FCEFEA', polices: 'Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800',
-    texte: 'Pêche, menthe et bleu poudré, formes très arrondies et ombres floues comme un plaid. Tout paraît moelleux.', policesNoms: 'Fredoka et Nunito',
-    ideal: 'le fil de la journée, le compagnon, les soirées ; doux pour les yeux.' },
-  { id: 'kermesse', nom: 'Kermesse', famille: 'Maximaliste coloré', fond: '#FFE6EE', polices: 'Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800',
-    texte: 'Confettis, contours épais, ombres décalées en couleur et une typo grasse qui claque. On lit le planning comme une affiche de fête.', policesNoms: 'Bricolage Grotesque',
-    ideal: 'l\'agenda familial et les couleurs ; les enfants adorent.' },
 ];
 const universDe = (id) => UNIVERS.find((u) => u.id === id) || UNIVERS[0];
 const universValide = (id) => UNIVERS.some((u) => u.id === id);
@@ -9768,23 +9620,6 @@ function appliquerUnivers(id) {
 // Dès le chargement du script : le dernier univers connu sur cet appareil, sans attendre le réseau.
 // L'ancien « Classique » (style bande dessinée) a été retiré : un choix inconnu revient à Corps de ferme.
 appliquerUnivers(store.get('univers', 'ferme'));
-
-const vignette = (u, actuel) => `<li><button type="button" class="us-apercu" data-uapercu="${u.id}" data-act="univers-choisir" data-id="${u.id}" aria-pressed="${u.id === actuel}" aria-label="Univers ${esc(u.nom)}${u.id === actuel ? ' (choisi)' : ''}">
-  <span class="us-apercu-nom">${esc(u.nom)}</span>
-  <span class="us-apercu-carte"><span class="us-apercu-points"><i></i><i></i><i></i></span><span class="us-apercu-ligne"></span></span>
-  <span class="us-apercu-famille">${esc(u.famille)}</span>
-  ${u.id === actuel ? '<span class="us-choisi">Choisi</span>' : '<span class="us-apercu-bouton">Choisir</span>'}</button></li>`;
-
-function renduUnivers() {
-  UNIVERS.forEach(chargerPolices); // les vignettes montrent chaque univers avec ses polices
-  const actuel = universActuel();
-  const u = universDe(actuel);
-  return `<p class="muted" style="margin:0 0 12px">Chacun choisit le sien : ton univers ne change que <b>ton</b> affichage, et te suit sur tes appareils.</p>
-    <ul class="us-grille">${UNIVERS.map((x) => vignette(x, actuel)).join('')}</ul>
-    <section class="card us-detail" aria-live="polite"><h3>${esc(u.nom)}</h3><p>${esc(u.texte)}</p>
-      <p class="muted small">Polices : ${esc(u.policesNoms)}. Idéal pour ${esc(u.ideal)}</p>
-      ${Prefs.dispo === false ? '<p class="muted small">Choix gardé sur cet appareil ; il suivra ton compte après la prochaine mise à jour du serveur.</p>' : ''}</section>`;
-}
 
 // ---------------------------------------------------------------------------
 // (2) Sécurité : verrouillage par Face ID (clé d'accès WebAuthn de l'appareil) et code de secours
@@ -10272,30 +10107,19 @@ function renduSauvegarde() {
 // ---------------------------------------------------------------------------
 // Enregistrement des écrans
 // ---------------------------------------------------------------------------
+// Un seul univers depuis le 12/12/2026 (« Corps de ferme ») : plus d'écran de choix. Le module reste pour charger
+// les préférences du compte (partage du sport, sauvegarde) ; un ancien choix enregistré n'est plus appliqué.
 Modules.register({
   id: 'univers',
   onglet: 'plus',
-  segment: 'Univers',
-  ordre: 20,
   libelle: 'Univers graphique',
-  icone: ICO_PALETTE,
-  description: 'Couleurs, polices et motifs de ton affichage',
+  visible: () => false,
   tables: { compte_preferences: 'compte_preferences' },
   async charger(force, { horsLigne }) {
     await Prefs.charger({ horsLigne });
-    const u = Prefs.lire().univers;
-    if (universValide(u) && u !== universActuel()) { appliquerUnivers(u); render(); }
+    if (universActuel() !== 'ferme') appliquerUnivers('ferme');
   },
-  rendu: renduUnivers,
-  actions: {
-    'univers-choisir': async (b) => {
-      const u = universDe(b.dataset.id);
-      appliquerUnivers(u.id);
-      render();
-      toast(`Univers « ${u.nom} » choisi`);
-      try { await Prefs.enregistrer({ univers: u.id }); } catch (e) { fail(e, 'Choix gardé sur cet appareil seulement'); }
-    },
-  },
+  rendu: () => '',
   expose: { UNIVERS, universDe, universValide, policesUrl },
 });
 

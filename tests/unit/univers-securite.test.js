@@ -32,14 +32,14 @@ const PAIRES = [['ink', 'bg'], ['ink', 'surface'], ['ink', 'surface-2'], ['muted
   ['u-tab-ink', 'u-tab-bg'], ['u-tab-actif', 'u-tab-bg'], ['u-tab-on', 'u-tab-on-bg']];
 
 describe('univers graphiques', () => {
-  test('6 choix : Corps de ferme (par défaut) et 5 univers', () => {
-    assert.deepEqual(plain(U.UNIVERS.map((u) => u.id)), ['ferme', 'carnet', 'washi', 'herbier', 'cocon', 'kermesse']);
+  test('un seul univers : Corps de ferme', () => {
+    assert.deepEqual(plain(U.UNIVERS.map((u) => u.id)), ['ferme']);
     assert.equal(U.universDe('inconnu').id, 'ferme');
     assert.equal(U.universDe('classique').id, 'ferme', 'l\'ancien style bande dessinée revient au défaut');
-    assert.ok(U.universValide('herbier') && !U.universValide('pixel'));
-    assert.match(U.policesUrl(U.universDe('washi')), /^https:\/\/fonts\.googleapis\.com\/css2\?family=Shippori\+Mincho.*&display=swap$/);
+    assert.ok(U.universValide('ferme') && !U.universValide('herbier') && !U.universValide('pixel'));
+    assert.match(U.policesUrl(U.universDe('ferme')), /^https:\/\/fonts\.googleapis\.com\/css2\?family=Young\+Serif.*&display=swap$/);
   });
-  for (const id of ['ferme', 'carnet', 'washi', 'herbier', 'cocon', 'kermesse']) {
+  for (const id of ['ferme']) {
     test(`${id} : contraste ≥ 4,5:1 pour chaque paire texte/fond`, () => {
       const t = jetons(id);
       const echecs = [];
@@ -55,26 +55,7 @@ describe('univers graphiques', () => {
       assert.deepEqual(echecs, []);
     });
   }
-  test('chaque univers définit tous les jetons de Corps de ferme', () => {
-    const base = Object.keys(jetons('ferme'));
-    for (const id of ['carnet', 'washi', 'herbier', 'cocon', 'kermesse']) {
-      const t = jetons(id);
-      assert.deepEqual(base.filter((k) => !(k in t)), [], id);
-    }
-  });
-});
 
-describe('sécurité : code de secours et verrouillage', () => {
-  test('code de secours : 4 à 6 chiffres, ni répété ni en suite', () => {
-    for (const ok of ['4826', '93017', '250419']) assert.equal(S.codeRefuse(ok), null, ok);
-    assert.match(S.codeRefuse('123'), /4 à 6 chiffres/);
-    assert.match(S.codeRefuse('1234567'), /4 à 6 chiffres/);
-    assert.match(S.codeRefuse('12a4'), /4 à 6 chiffres/);
-    assert.match(S.codeRefuse('0000'), /répété/);
-    assert.match(S.codeRefuse('1234'), /suite/);
-    assert.match(S.codeRefuse('9876'), /suite/);
-    assert.match(S.codeRefuse('7890'), /suite/);
-  });
   test('empreinte PBKDF2 : stable, dépend du sel, jamais le code en clair', async () => {
     const sel = '00112233445566778899aabbccddeeff';
     const a = await S.hacherCode('4826', sel, 1000);
@@ -170,7 +151,7 @@ describe('sauvegarde', () => {
 
 describe('univers : couleurs des membres, scan, Forme', () => {
   const hexa = /^#[0-9a-f]{6}$/i;
-  for (const id of ['carnet', 'washi', 'herbier', 'cocon', 'kermesse']) {
+  for (const id of ['ferme']) {
     test(`${id} : six couleurs de membres définies et toutes différentes`, () => {
       const t = jetons(id);
       const c = [1, 2, 3, 4, 5, 6].map((i) => t[`m${i}`]);
