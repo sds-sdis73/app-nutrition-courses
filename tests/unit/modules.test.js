@@ -19,7 +19,7 @@ describe('registre des modules', () => {
     assert.deepEqual(seg('poele'), ['poele-edilkamin']);
     assert.deepEqual(seg('cuisine'), ['planning', 'courses']);
     assert.deepEqual(seg('famille'), ['agenda', 'taches']);
-    assert.deepEqual(seg('plus'), ['forme', 'energie', 'reglages', 'univers', 'notifications', 'monsieur-cuisine', 'securite', 'sauvegarde']);
+    assert.deepEqual(seg('plus'), ['forme', 'energie', 'reglages', 'notifications', 'monsieur-cuisine', 'securite', 'sauvegarde']);
   });
   test('chaque écran a un rendu ou une action d\'ouverture', () => {
     for (const m of app.Modules.liste) assert.ok(m.rendu || m.ouvrir, `${m.id} sans rendu ni ouvrir`);
