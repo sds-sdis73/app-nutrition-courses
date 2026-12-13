@@ -2,10 +2,10 @@
 // Feuilles modales
 // ---------------------------------------------------------------------------
 const sheets = [];
-function openSheet(html, { full = false, onClose } = {}) {
+function openSheet(html, { full = false, onClose, classe = '' } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap';
-  wrap.innerHTML = `<div class="sheet-backdrop" data-act="close-sheet"></div><div class="sheet ${full ? 'full' : ''}" role="dialog" aria-modal="true">${full ? '' : '<div class="sheet-grip"></div>'}${html}</div>`;
+  wrap.innerHTML = `<div class="sheet-backdrop" data-act="close-sheet"></div><div class="sheet ${full ? 'full' : ''} ${classe}" role="dialog" aria-modal="true">${full ? '' : '<div class="sheet-grip"></div>'}${html}</div>`;
   document.body.append(wrap);
   sheets.push({ wrap, onClose });
   requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('open')));
@@ -26,7 +26,7 @@ function confirmSheet(message, okLabel = 'Confirmer', danger = true) {
     let done = false;
     const el = openSheet(`<p style="font-size:17px;font-weight:600;margin:4px 0 16px">${esc(message)}</p>
       <div class="grid2"><button class="btn" data-x="no">Annuler</button><button class="btn ${danger ? 'primary' : 'primary'}" data-x="yes" style="${danger ? 'background:var(--danger);border-color:var(--danger)' : ''}">${esc(okLabel)}</button></div>`,
-      { onClose: () => { if (!done) resolve(false); } });
+      { onClose: () => { if (!done) resolve(false); }, classe: 'confirmation' });
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-x]');
       if (!b) return;

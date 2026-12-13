@@ -887,6 +887,11 @@ function rendu() {
   const ouvertes = D.taches.filter((t) => !t.fait);
   const retard = ouvertes.filter((t) => t.echeance && t.echeance < aujourdhui()).length;
   const vues = [['taches', 'Tâches', ouvertes.length ? `<span class="taches-pastille ${retard ? 'retard' : ''}">${ouvertes.length}</span>` : ''], ['listes', 'Listes', ''], ['envies', 'Envies', '']];
+  // Ordinateur : tâches, listes et envies visibles ensemble, en colonnes.
+  if (Ecran.ordi()) {
+    const col = (v, titre, html) => `<section class="taches-col taches-col-${v}"><h2 class="taches-col-titre">${titre}</h2>${html}</section>`;
+    return `<div class="taches taches-ordi">${col('taches', `Tâches${vues[0][2]}`, vueTaches())}${col('listes', 'Listes', vueListes())}${col('envies', 'Envies', vueEnvies())}</div>`;
+  }
   const corps = ui.vue === 'listes' ? vueListes() : ui.vue === 'envies' ? vueEnvies() : vueTaches();
   return `<div class="taches">
     <div class="seg taches-vues" role="tablist" aria-label="Tâches, listes et envies">${vues.map(([v, l, b]) => `<button role="tab" data-act="taches-vue" data-v="${v}" aria-pressed="${ui.vue === v}" aria-selected="${ui.vue === v}">${l}${b}</button>`).join('')}</div>

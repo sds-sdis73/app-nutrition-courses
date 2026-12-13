@@ -1,6 +1,7 @@
 /* Module « Agenda familial » : uniquement des jetons du thème (la couleur d'un membre arrive par --agenda-c). */
 .agenda { display: block; }
 .agenda > * + * { margin-top: 10px; }
+.agenda-mois-bloc > * + *, .agenda-personnes > * + * { margin-top: 10px; }
 .agenda-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
 .agenda-modes button { min-height: 36px; border: 0; border-radius: 10px; background: transparent; font-weight: 700; font-size: 13px; padding: 4px 2px; color: var(--muted); }
 .agenda-modes button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 2px 0 var(--border); }

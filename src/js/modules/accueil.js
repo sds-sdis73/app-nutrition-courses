@@ -171,6 +171,75 @@ function carteTaches() {
     ${l.length > max ? `<button class="btn small block" data-act="tab" data-tab="taches">Voir les ${l.length} tâches</button>` : ''}</section>`;
 }
 
+// --- Ordinateur : repas des prochains jours et bloc « Les prochains jours » ----------------
+// Repas prévus sur les 7 prochains jours (3 au plus), au lieu du seul repas du jour.
+function carteRepasOrdi() {
+  const C = Modules.get('cuisine-mc')?.expose;
+  const tete = entete(ICON.chef, 'Repas', 'planning');
+  if (!C?.repasDuJour?.()) return carteRepas();
+  const auj = minuitLocal(new Date());
+  const vus = new Set(), jours = [];
+  for (let i = 0; i < 7 && jours.length < 3; i++) {
+    const j = C.repasDuJour(addDays(auj, i));
+    if (j?.repas?.length && j.date === isoDate(addDays(auj, i)) && !vus.has(j.date)) { vus.add(j.date); jours.push(j); }
+  }
+  if (!jours.length) return carteRepas();
+  const quand = (iso) => { const e = Math.round((isoToDate(iso) - auj) / 864e5); return e === 0 ? 'Aujourd\'hui' : e === 1 ? 'Demain' : majuscule1(isoToDate(iso).toLocaleDateString('fr-FR', { weekday: 'long' })); };
+  return `<section class="card acc-carte acc-d-repas">${tete}<div class="acc-repas">${jours.flatMap((j) => j.repas.map((r) => `
+    <button class="acc-repas-l" data-act="cmc-recette" data-id="${esc(r.id)}">
+      ${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : `<span class="acc-repas-vide">${ICON.chef}</span>`}
+      <span><b>${esc(r.titre)}</b><span class="small muted">${esc(quand(j.date))}${r.duree ? ` · ${r.duree} min` : ''}</span></span>
+    </button>`)).join('')}</div></section>`;
+}
+const minuitLocal = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const majuscule1 = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+
+// Les 7 prochains jours : événements de l'agenda et TOUTES les tâches ouvertes (en retard, datées, plus tard, sans date).
+function prochainsJours(maintenant = new Date(), { evenements = [], taches = [] } = {}) {
+  const auj = isoDate(maintenant);
+  const fin = isoDate(addDays(minuitLocal(maintenant), 6));
+  const jours = [];
+  for (let i = 0; i < 7; i++) { const d = addDays(minuitLocal(maintenant), i); jours.push({ iso: isoDate(d), date: d, elements: [] }); }
+  const cle = (x) => `${x.heure ? '1' : '0'}${x.heure || ''}`;
+  for (const e of evenements) { const j = jours.find((x) => x.iso === e.date); if (j) j.elements.push({ ...e, sorte: 'evenement' }); }
+  const ouvertes = taches.filter((t) => !t.fait);
+  for (const t of ouvertes) {
+    if (!t.echeance || t.echeance < auj || t.echeance > fin) continue;
+    jours.find((x) => x.iso === t.echeance).elements.push({ sorte: 'tache', id: t.id, titre: t.titre, heure: t.heure ? String(t.heure).slice(0, 5) : null, responsable: t.responsable || null, priorite: t.priorite || 0 });
+  }
+  for (const j of jours) j.elements.sort((a, b) => cle(a).localeCompare(cle(b)));
+  const tri = (a, b) => String(a.echeance || '').localeCompare(String(b.echeance || '')) || (b.priorite || 0) - (a.priorite || 0) || String(a.titre).localeCompare(String(b.titre));
+  return {
+    jours,
+    retard: ouvertes.filter((t) => t.echeance && t.echeance < auj).sort(tri),
+    plusTard: ouvertes.filter((t) => t.echeance && t.echeance > fin).sort(tri),
+    sansDate: ouvertes.filter((t) => !t.echeance).sort(tri),
+  };
+}
+function carteProchainsJours() {
+  const A = Modules.get('agenda');
+  const maintenant = new Date();
+  let evenements = [];
+  try { evenements = (A?.agenda?.(minuitLocal(maintenant), addDays(minuitLocal(maintenant), 6)) || []).filter((e) => e.type !== 'fete'); } catch (e) { console.warn('prochains jours', e); }
+  const p = prochainsJours(maintenant, { evenements, taches: window.Taches?.liste?.({ ouvertes: true }) || [] });
+  const qui = (id) => memberById(id)?.nom || '';
+  const fmtH = (h) => { const [a, b] = String(h).split(':').map(Number); return b ? `${a} h ${String(b).padStart(2, '0')}` : `${a} h`; };
+  const tache = (t, detail = '') => `<li class="acc-pj-tache"><button class="acc-coche" role="checkbox" aria-checked="false" aria-label="Fait : ${esc(t.titre)}" data-act="accueil-cocher" data-id="${esc(t.id)}"></button>
+    <button class="acc-pj-l" data-act="taches-ouvrir" data-id="${esc(t.id)}"><span>${esc(t.titre)}</span>${[detail, t.heure ? fmtH(t.heure) : '', qui(t.responsable)].filter(Boolean).length ? `<small>${esc([detail, t.heure ? fmtH(t.heure) : '', qui(t.responsable)].filter(Boolean).join(' · '))}</small>` : ''}</button></li>`;
+  const evenement = (e) => `<li class="acc-pj-ev" style="--agenda-c:${e.couleur || 'var(--muted)'}"><button class="acc-pj-l" ${e.act ? `data-act="${esc(e.act)}" ${Object.entries(e.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}` : 'disabled'}>
+    <span>${esc(e.titre)}</span><small>${esc([e.heure ? fmtH(e.heure) : 'Journée', e.detail].filter(Boolean).join(' · '))}</small></button></li>`;
+  const nomJour = (j, i) => (i === 0 ? 'Aujourd\'hui' : i === 1 ? 'Demain' : majuscule1(j.date.toLocaleDateString('fr-FR', { weekday: 'long' })));
+  const fmtJ = (iso) => isoToDate(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  const colonnes = p.jours.map((j, i) => `<div class="acc-pj-jour${i === 0 ? ' auj' : ''}">
+    <button class="acc-pj-tete" data-act="agenda-jour" data-date="${j.iso}"><b>${esc(nomJour(j, i))}</b><small>${j.date.getDate()}</small></button>
+    ${j.elements.length ? `<ul>${j.elements.map((x) => (x.sorte === 'tache' ? tache(x) : evenement(x))).join('')}</ul>` : '<p class="acc-pj-rien">Rien de prévu</p>'}</div>`).join('');
+  const groupe = (titre, l, cls, detail) => (l.length ? `<div class="acc-pj-groupe ${cls}"><h3>${esc(titre)} <span>${l.length}</span></h3><ul>${l.map((t) => tache(t, detail(t))).join('')}</ul></div>` : '');
+  const cote = groupe('En retard', p.retard, 'retard', (t) => fmtJ(t.echeance)) + groupe('Plus tard', p.plusTard, '', (t) => fmtJ(t.echeance)) + groupe('Sans date', p.sansDate, '', () => '');
+  return `<section class="card acc-carte acc-pj">
+    <div class="acc-pj-entete">${entete(I('<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>'), 'Les prochains jours', 'agenda')}<button class="btn small" data-act="taches-nouvelle">${ICON.plus} Tâche</button><button class="btn small" data-act="agenda-nouveau">${ICON.plus} Événement</button></div>
+    <div class="acc-pj-corps"><div class="acc-pj-semaine">${colonnes}</div>${cote ? `<aside class="acc-pj-cote">${cote}</aside>` : ''}</div></section>`;
+}
+
 function rendu() {
   if (poele.statut !== 'ok' || !poele.etat) chargerCache();
   programmer();
@@ -179,8 +248,11 @@ function rendu() {
   const h = new Date().getHours();
   const salut = h < 5 || h >= 18 ? 'Bonsoir' : 'Bonjour';
   const jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const salutation = `<header class="acc-salut"><h1>${salut}${nom ? ` ${esc(nom)}` : ''}</h1><p class="muted">${esc(jour.charAt(0).toUpperCase() + jour.slice(1))}</p></header>`;
+  // Ordinateur : Poêle, Énergie et Repas sur une ligne ; dessous, la semaine qui vient avec toutes les tâches.
+  if (Ecran.ordi()) return `<div class="acc acc-ordi">${salutation}<div class="acc-haut">${cartePoele()}${carteEnergie()}${carteRepasOrdi()}</div>${carteProchainsJours()}</div>`;
   return `<div class="acc">
-    <header class="acc-salut"><h1>${salut}${nom ? ` ${esc(nom)}` : ''}</h1><p class="muted">${esc(jour.charAt(0).toUpperCase() + jour.slice(1))}</p></header>
+    ${salutation}
     ${cartePoele()}${carteEnergie()}${carteRepas()}${carteTaches()}
   </div>`;
 }
@@ -231,5 +303,5 @@ Modules.register({
       setTimeout(() => { if (state.tab === 'accueil' && !sheets.length) render(); }, 450);
     },
   },
-  expose: { etatPoele, autonomiePoele, ageReleve, consoPoele, MAX_AGE_POELE },
+  expose: { etatPoele, autonomiePoele, ageReleve, consoPoele, MAX_AGE_POELE, prochainsJours },
 });

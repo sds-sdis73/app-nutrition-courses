@@ -6,11 +6,18 @@ function render() {
   const main = $('#main');
   let m = Modules.get(state.tab);
   if (!m || !m.rendu || !Modules.visible(m)) { state.tab = Nav.resoudre(ECRAN_OUVERTURE); m = Modules.get(state.tab); }
-  $('#title').textContent = Modules.titre(m);
-  Nav.marquer(m.onglet);
+  const duo = Ecran.duo(m.id);
+  $('#title').textContent = duo ? duo[2] : Modules.titre(m);
+  Nav.marquer(m.onglet, m);
+  // Repères pour la mise en page ordinateur (largeur de l'écran, titre masqué sur l'Accueil…).
+  document.body.dataset.ecran = duo ? 'duo' : m.id;
+  document.body.dataset.onglet = m.onglet;
   if (m.onglet !== 'plus') store.set(`vue:${m.onglet}`, m.id);
-  let vue;
-  try { vue = m.rendu(); } catch (e) { console.error(`écran ${m.id}`, e); vue = `<div class="empty"><p>Cet écran n'a pas pu s'afficher.</p></div>`; }
+  const dessiner = (x) => { try { return x.rendu(); } catch (e) { console.error(`écran ${x.id}`, e); return `<div class="empty"><p>Cet écran n'a pas pu s'afficher.</p></div>`; } };
+  // Ordinateur : deux écrans liés côte à côte (Repas à gauche, Courses à droite).
+  const vue = duo && duo.slice(0, 2).every((id) => Modules.get(id)?.rendu && Modules.visible(Modules.get(id)))
+    ? `<div class="duo">${duo.slice(0, 2).map((id, i) => `<section class="duo-col duo-${i ? 'droite' : 'gauche'}" data-duo="${id}"><h2 class="duo-titre">${esc(Modules.get(id).segment || Modules.titre(Modules.get(id)))}</h2>${dessiner(Modules.get(id))}</section>`).join('')}</div>`
+    : dessiner(m);
   main.innerHTML = (state.offline ? `<div class="offline-banner">${ICON.info} Hors ligne : données du dernier chargement${Queue.size() ? ` · ${Queue.size()} saisie(s) en attente` : ''}</div>` : '') + Nav.segments(m) + vue;
   Nav.centrerSegment(main);
 }
@@ -53,8 +60,19 @@ document.addEventListener('change', (e) => {
   // Menu « Plus » : afficher ou masquer un écran facultatif (batch cooking…).
   if (e.target.dataset.afficher) Modules.masquer(e.target.dataset.afficher, !e.target.checked);
 });
+// Clavier (ordinateur) : Échap ferme le panneau ouvert ; Ctrl (ou Cmd) + Entrée enregistre le formulaire du panneau ;
+// hors saisie et sans panneau ouvert : 1 à 5 ouvrent les onglets, N ouvre « Ajouter ».
+const enSaisie = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (sheets.length) closeSheet();
+  if (e.key === 'Escape') { if (sheets.length) closeSheet(); return; }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && sheets.length) {
+    const f = topSheet()?.querySelector('form');
+    if (f) { e.preventDefault(); f.requestSubmit(); }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || enSaisie(e.target) || sheets.length || !state.loaded || document.body.classList.contains('logged-out')) return;
+  const onglet = ONGLETS[Number(e.key) - 1];
+  if (/^[1-9]$/.test(e.key) && onglet) { e.preventDefault(); ACTIONS.tab({ dataset: { tab: onglet.id } }); return; }
+  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); ACTIONS['ajout-rapide'](); }
 });
 

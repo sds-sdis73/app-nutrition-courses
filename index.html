@@ -1246,6 +1246,7 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 /* Module « Agenda familial » : uniquement des jetons du thème (la couleur d'un membre arrive par --agenda-c). */
 .agenda { display: block; }
 .agenda > * + * { margin-top: 10px; }
+.agenda-mois-bloc > * + *, .agenda-personnes > * + * { margin-top: 10px; }
 .agenda-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
 .agenda-modes button { min-height: 36px; border: 0; border-radius: 10px; background: transparent; font-weight: 700; font-size: 13px; padding: 4px 2px; color: var(--muted); }
 .agenda-modes button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 2px 0 var(--border); }
@@ -1909,6 +1910,254 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
   font-family: var(--u-texte); font-weight: 600; letter-spacing: 0;
 }
 :root[data-univers="ferme"] .acc-gros, :root[data-univers="ferme"] .en-gros, :root[data-univers="ferme"] .cmc-courant { font-variant-numeric: lining-nums; }
+/* ==========================================================================
+   Ordinateur : mise en page grand écran (classe « ordi » sur <html>, posée par src/js/16-ecran.js
+   quand la fenêtre fait au moins 1024 px avec une souris ou un pavé tactile).
+   Assemblé après les modules (préfixe 90-) : ces règles passent devant celles des univers.
+   Principes : colonne de navigation à gauche (les onglets et leurs sous-écrans), contenu large pour les
+   écrans de travail (Accueil, Cuisine, Agenda, Tâches), plus étroit pour les écrans de lecture,
+   saisies dans un panneau à droite, raccourcis clavier affichés.
+   ========================================================================== */
+.nav-ordi { display: none; }
+
+:root.ordi { --lat: 252px; }
+:root.ordi body { --largeur: 980px; }
+:root.ordi body[data-ecran="accueil"], :root.ordi body[data-ecran="duo"], :root.ordi body[data-ecran="planning"],
+:root.ordi body[data-ecran="courses"], :root.ordi body[data-ecran="agenda"], :root.ordi body[data-ecran="taches"] { --largeur: 1640px; }
+:root.ordi body:not(.logged-out) { padding-left: var(--lat); }
+
+/* ---------- Colonne de gauche (la barre d'onglets du téléphone, redisposée) ---------- */
+:root.ordi .nav-ordi { display: revert; }
+:root.ordi .tabbar {
+  top: 0; bottom: 0; left: 0; right: auto; width: var(--lat); height: auto; padding: 22px 14px 16px;
+  display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: thin;
+  background: var(--bg); border-top: 0; border-right: 1px solid var(--border);
+}
+:root.ordi .tabbar .nav-marque { display: flex; align-items: center; gap: 10px; padding: 0 10px 20px; font-family: var(--display); font-size: 26px; line-height: 1; color: var(--ink); }
+:root.ordi .nav-logo { width: 36px; height: 36px; border-radius: 10px; flex: none; }
+:root.ordi .tabbar button[data-tab]:not(.nav-sous button) {
+  flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; width: 100%; min-height: 44px; padding: 10px 12px;
+  border-radius: 12px; font: inherit; font-size: 15px; font-weight: 500; line-height: 1.2; color: var(--muted); text-align: left;
+}
+:root.ordi .tabbar button[data-tab] span { display: block; }
+:root.ordi .tabbar button[data-tab] svg { width: 20px; height: 20px; padding: 0; background: none; color: inherit; transform: none; border-radius: 0; }
+:root.ordi .tabbar button[data-tab]:hover { background: var(--surface-2); color: var(--ink); }
+:root.ordi .tabbar button[data-tab][aria-current="page"]:not(.nav-sous button) { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+:root.ordi .tabbar button[data-tab][aria-current="page"] svg { background: none; color: inherit; box-shadow: none; }
+:root.ordi .tabbar kbd { margin-left: auto; font: 500 12px var(--u-texte, system-ui); opacity: .55; }
+:root.ordi .tabbar .nav-sous { display: grid; margin: 4px 0 8px 31px; border-left: 2px solid var(--border); }
+:root.ordi .tabbar .nav-sous:empty { display: none; }
+:root.ordi .tabbar .nav-sous button {
+  display: block; min-height: 34px; margin-left: -2px; padding: 6px 12px; border: 0; border-left: 2px solid transparent; border-radius: 0 8px 8px 0;
+  background: none; color: var(--muted); font: inherit; font-size: 14.5px; font-weight: 400; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+:root.ordi .tabbar .nav-sous button:hover { color: var(--ink); background: var(--surface-2); }
+:root.ordi .tabbar .nav-sous button[aria-current="page"] { color: var(--primary-strong); font-weight: 600; border-left-color: var(--primary); background: none; }
+:root.ordi .tabbar .nav-pied { display: grid; gap: 4px; margin-top: auto; padding-top: 16px; }
+:root.ordi .tabbar .nav-ajout, :root.ordi .tabbar .nav-reglages {
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 46px; padding: 10px 14px;
+  border: 0; border-radius: 14px; font: inherit; font-size: 15px; line-height: 1.2; cursor: pointer;
+}
+:root.ordi .tabbar .nav-pied span { display: inline; }
+:root.ordi .tabbar .nav-ajout { justify-content: center; background: var(--primary); color: var(--on-primary); font-weight: 600; }
+:root.ordi .tabbar .nav-ajout:hover { background: var(--primary-strong); }
+:root.ordi .tabbar .nav-ajout kbd { margin-left: 2px; font: 500 12px var(--u-texte, system-ui); opacity: .7; }
+:root.ordi .tabbar .nav-reglages { background: none; color: var(--muted); font-weight: 500; }
+:root.ordi .tabbar .nav-reglages:hover { background: var(--surface-2); color: var(--ink); }
+:root.ordi .tabbar .nav-ajout svg, :root.ordi .tabbar .nav-reglages svg { width: 20px; height: 20px; }
+
+/* ---------- Titre et contenu ---------- */
+:root.ordi .topbar { position: static; max-width: var(--largeur); margin: 0 auto; padding: 30px 48px 14px; background: none; }
+:root.ordi .topbar h1 { font-size: 34px; line-height: 1.1; }
+:root.ordi .topbar .icon-btn { display: none; }
+:root.ordi body[data-ecran="accueil"] .topbar { display: none; }
+:root.ordi main { max-width: var(--largeur); margin: 0 auto; padding: 4px 48px 56px; }
+:root.ordi .segbar, :root.ordi .plus-retour { display: none; }
+:root.ordi .toast { left: calc(50% + var(--lat) / 2); bottom: 28px; }
+:root.ordi .btn, :root.ordi .chip, :root.ordi .icon-btn { cursor: pointer; }
+:root.ordi :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- Saisies : panneau à droite (au lieu de la feuille qui monte du bas) ---------- */
+:root.ordi .sheet-backdrop { background: rgba(38, 48, 43, .16); }
+:root.ordi .sheet {
+  top: 0; bottom: 0; left: auto; right: 0; width: min(500px, calc(100vw - var(--lat))); max-width: none; height: 100%; max-height: none; margin: 0;
+  border-radius: 22px 0 0 22px; border-top: 0; padding: 26px 30px 30px; transform: translateX(100%);
+}
+:root.ordi .sheet.full { width: min(780px, calc(100vw - var(--lat) - 64px)); height: 100%; max-height: none; border-radius: 22px 0 0 22px; padding-top: 26px; }
+:root.ordi .sheet-wrap.open .sheet { transform: none; }
+:root.ordi .sheet-grip { display: none; }
+:root.ordi .sheet-head { margin-bottom: 18px; }
+:root.ordi .sheet-head h2 { font-size: 24px; }
+
+/* ---------- Écrans côte à côte (Cuisine : Repas à gauche, Courses à droite) ---------- */
+.duo-titre { display: none; }
+:root.ordi .duo { display: grid; grid-template-columns: minmax(0, 7fr) minmax(360px, 5fr); gap: 28px; align-items: start; }
+:root.ordi .duo-titre { display: block; margin: 0 0 14px; font-size: 22px; }
+:root.ordi .duo-droite { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; scrollbar-width: thin; padding-right: 4px; }
+:root.ordi .duo-droite .cmc-liaison, :root.ordi .duo .cmc-reglages { display: none; }
+
+/* ---------- Poêle : l'appli du poêle (pensée pour téléphone) au centre, en largeur de téléphone ---------- */
+:root.ordi .poele-hote { left: var(--lat); padding: 0 0 24px; }
+:root.ordi .poele-cadre { flex: 1; width: min(480px, 100%); margin: 0 auto; border-radius: 22px; background: var(--surface); }
+
+/* ---------- Menu « Plus » : les entrées en grille ---------- */
+:root.ordi .plus-liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; padding: 8px; }
+:root.ordi .plus-ligne + .plus-ligne { border-top: 0; border-radius: 12px; }
+:root.ordi .plus-ligne { border-radius: 12px; cursor: pointer; }
+:root.ordi .plus-ligne:hover { background: var(--surface-2); }
+:root.ordi .plus-check { grid-column: 1 / -1; }
+
+/* ---------- Agenda ---------- */
+/* Barre d'outils sur une ligne : vues, période, nouvel événement ; les filtres par personne dessous. */
+:root.ordi .agenda { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px 20px; align-items: center; }
+:root.ordi .agenda > * { grid-column: 1 / -1; margin-top: 0; }
+:root.ordi .agenda > .agenda-modes { grid-column: 1; grid-row: 1; width: 420px; }
+:root.ordi .agenda > .agenda-nav { grid-column: 2; grid-row: 1; justify-content: flex-start; gap: 6px; }
+:root.ordi .agenda > .agenda-ajouter { grid-column: 3; grid-row: 1; width: auto; padding-inline: 20px; }
+:root.ordi .agenda-nav .agenda-periode { flex: none; min-width: 200px; white-space: nowrap; }
+:root.ordi .agenda-modes button { cursor: pointer; font-size: 14px; }
+:root.ordi .agenda-periode { font-size: 20px; }
+:root.ordi .agenda-filtres { padding-bottom: 0; }
+/* Semaine : grille des heures. */
+:root.ordi .ags { padding: 0; overflow: hidden; }
+:root.ordi .ags-ligne { display: grid; grid-template-columns: 58px repeat(7, minmax(0, 1fr)); }
+:root.ordi .ags-tete { border-bottom: 1px solid var(--border); }
+:root.ordi .ags-jour { display: flex; align-items: baseline; gap: 6px; padding: 12px 10px 10px; border: 0; border-left: 1px solid var(--border); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+:root.ordi .ags-jour:hover { background: var(--surface-2); }
+:root.ordi .ags-jour small { font-size: 14px; color: var(--muted); }
+:root.ordi .ags-jour b { font-family: var(--display); font-weight: 400; font-size: 22px; line-height: 1; }
+:root.ordi .ags-jour.auj b { background: var(--primary); color: var(--on-primary); border-radius: 999px; padding: 3px 8px 4px; font-size: 19px; }
+:root.ordi .ags-jour.auj small { color: var(--primary-strong); font-weight: 600; }
+:root.ordi .ags-jour.vac { background: var(--mango-soft); }
+:root.ordi .ags-journee { border-bottom: 1px solid var(--border); }
+:root.ordi .ags-lib { padding: 8px 6px; font-size: 12px; color: var(--muted); text-align: right; }
+:root.ordi .ags-cellule { display: grid; gap: 3px; align-content: start; min-height: 34px; padding: 5px 4px; border-left: 1px solid var(--border); }
+:root.ordi .ags-cellule.auj, :root.ordi .ags-col.auj { background-color: color-mix(in srgb, var(--primary-soft) 35%, var(--surface)); }
+:root.ordi .ags-puce {
+  display: block; width: 100%; min-width: 0; padding: 3px 8px; border: 0; border-radius: 7px; text-align: left; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--agenda-c, var(--muted)) 16%, var(--surface)); color: var(--ink);
+}
+:root.ordi .ags-puce svg, :root.ordi .ags-ev b svg { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
+:root.ordi .ags-puce.t-ferie, :root.ordi .ags-puce.t-fete { background: var(--surface-2); color: var(--muted); }
+:root.ordi .ags-corps { position: relative; overflow: hidden; }
+:root.ordi .ags-heures { position: relative; }
+:root.ordi .ags-heures span { position: absolute; right: 8px; transform: translateY(-1px); font-size: 12px; color: var(--muted); }
+:root.ordi .ags-col { position: relative; border-left: 1px solid var(--border);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 calc(var(--ags-h) - 1px), var(--border) calc(var(--ags-h) - 1px) var(--ags-h)); }
+:root.ordi .ags-creneau { display: block; width: 100%; height: var(--ags-h); border: 0; background: none; cursor: copy; padding: 0; }
+:root.ordi .ags-creneau:hover { background: color-mix(in srgb, var(--primary-soft) 60%, transparent); }
+:root.ordi .ags-ev {
+  position: absolute; z-index: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow: hidden; padding: 4px 7px;
+  border: 0; border-left: 3px solid var(--agenda-c, var(--muted)); border-radius: 8px; text-align: left; cursor: pointer; font: inherit;
+  background: color-mix(in srgb, var(--agenda-c, var(--muted)) 15%, var(--surface)); color: var(--ink);
+}
+:root.ordi .ags-ev:hover { background: color-mix(in srgb, var(--agenda-c, var(--muted)) 25%, var(--surface)); z-index: 2; }
+:root.ordi .ags-ev b { font-size: 13px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; }
+:root.ordi .ags-ev span { font-size: 12px; line-height: 1.25; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+:root.ordi .ags-ev.externe { border-left-style: dashed; }
+:root.ordi .ags-ev.court { flex-direction: row; align-items: center; padding-block: 1px; }
+:root.ordi .ags-ev.court b { white-space: nowrap; }
+:root.ordi .ags-maintenant { position: absolute; left: 0; right: 0; z-index: 3; height: 2px; background: var(--danger); pointer-events: none; }
+:root.ordi .ags-maintenant::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+/* Mois : grille à gauche (titres dans les cases), journée choisie à droite. */
+:root.ordi .agenda-mois-bloc { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
+:root.ordi .agenda-mois-bloc > * + * { margin-top: 0; }
+:root.ordi .agenda-mois-bloc > .agenda-mois { grid-row: span 3; padding: 14px; }
+:root.ordi .agenda-mois .agenda-grille { gap: 4px; }
+:root.ordi .agenda-mois .agenda-entete-j { font-size: 13px; padding-bottom: 6px; }
+:root.ordi .agenda-case { aspect-ratio: auto; min-height: 104px; align-items: stretch; justify-content: flex-start; gap: 3px; padding: 6px; border-color: var(--border); cursor: pointer; }
+:root.ordi .agenda-case > span:first-child { align-self: flex-start; padding: 0 6px; }
+:root.ordi .agenda-case .agenda-points { flex-direction: column; align-items: stretch; gap: 2px; }
+:root.ordi .agenda-mini { display: block; padding: 1px 6px; border-radius: 5px; font-size: 12px; font-weight: 500; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--agenda-c, var(--muted)) 15%, var(--surface)); color: var(--ink); }
+:root.ordi .agenda-case .agenda-points small { font-size: 12px; text-align: left; padding-left: 6px; }
+/* Personnes : une colonne par personne. */
+:root.ordi .agenda-personnes { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+:root.ordi .agenda-personnes > * + * { margin-top: 0; }
+:root.ordi .agenda-item { cursor: pointer; }
+:root.ordi .agenda-item:hover { background: var(--surface-2); }
+
+/* ---------- Tâches, listes et envies : trois colonnes (deux sur un écran de portable) ---------- */
+:root.ordi .taches-ordi { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+:root.ordi .taches-col { min-width: 0; }
+:root.ordi .taches-col-titre { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 22px; }
+:root.ordi .taches-col .taches-chips { flex-wrap: wrap; overflow: visible; }
+@media (max-width: 1439px) {
+  :root.ordi .taches-ordi { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  :root.ordi .taches-col-taches { grid-row: span 2; }
+}
+
+/* ---------- Accueil : trois résumés sur une ligne, puis la semaine qui vient avec toutes les tâches ---------- */
+:root.ordi .acc-ordi { gap: 18px; }
+:root.ordi .acc-ordi .acc-salut { padding: 22px 2px 4px; }
+:root.ordi .acc-ordi .acc-salut h1 { font-size: 40px; }
+:root.ordi .acc-haut { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+:root.ordi .acc-ordi .acc-carte { padding: 20px 22px 22px; align-content: start; }
+:root.ordi .acc-tete { cursor: pointer; }
+:root.ordi .acc-tete:hover h2 { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+:root.ordi .acc-pj-entete { display: flex; align-items: center; gap: 8px; }
+:root.ordi .acc-pj-entete .acc-tete { flex: 1; width: auto; }
+:root.ordi .acc-pj-corps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+:root.ordi .acc-pj-semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-radius: 14px; overflow: hidden; }
+:root.ordi .acc-pj-jour { min-width: 0; padding: 0 8px 10px; border-left: 1px solid var(--border); }
+:root.ordi .acc-pj-jour:first-child { border-left: 0; padding-left: 0; }
+:root.ordi .acc-pj-tete { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 6px 4px 10px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+:root.ordi .acc-pj-tete b { font-weight: 600; font-size: 14.5px; }
+:root.ordi .acc-pj-tete small { color: var(--muted); }
+:root.ordi .acc-pj-jour.auj .acc-pj-tete b { color: var(--primary-strong); }
+:root.ordi .acc-pj-tete:hover b { text-decoration: underline; text-underline-offset: 3px; }
+:root.ordi .acc-pj ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+:root.ordi .acc-pj li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+:root.ordi .acc-pj .acc-coche { width: 20px; height: 20px; border-radius: 6px; margin-top: 2px; }
+:root.ordi .acc-pj-l { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+:root.ordi .acc-pj-l > span { font-size: 14px; line-height: 1.3; overflow-wrap: break-word; hyphens: auto; }
+:root.ordi .acc-pj-l small { font-size: 12.5px; line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+:root.ordi .acc-pj-l:hover > span { text-decoration: underline; text-underline-offset: 2px; }
+:root.ordi .acc-pj-ev .acc-pj-l { padding: 4px 8px; border-radius: 8px; border-left: 3px solid var(--agenda-c, var(--muted));
+  background: color-mix(in srgb, var(--agenda-c, var(--muted)) 13%, var(--surface)); }
+:root.ordi .acc-pj li.fait .acc-pj-l > span { text-decoration: line-through; color: var(--muted); }
+:root.ordi .acc-pj-rien { margin: 0; font-size: 13px; color: var(--muted); }
+:root.ordi .acc-pj-cote { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 28px; padding: 14px 16px; border-radius: 16px; background: var(--bg); }
+:root.ordi .acc-pj-groupe h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-family: var(--u-texte, inherit); font-size: 14px; font-weight: 600; }
+:root.ordi .acc-pj-groupe h3 span { font-weight: 500; font-size: 12px; color: var(--muted); }
+:root.ordi .acc-pj-groupe.retard h3 { color: var(--danger); }
+/* Grand écran (27 pouces) : en retard, plus tard et sans date à droite de la semaine. */
+@media (min-width: 1800px) {
+  :root.ordi .acc-pj-corps { grid-template-columns: minmax(0, 1fr) 320px; }
+  :root.ordi .acc-pj-cote { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Puces : sur ordinateur elles passent à la ligne au lieu de défiler ---------- */
+:root.ordi .chips { flex-wrap: wrap; overflow: visible; }
+:root.ordi .taches-chips { margin: 0; padding-inline: 0; }
+
+/* ---------- Cuisine : la semaine des repas en grille de jours ---------- */
+:root.ordi .cmc-semaine { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; align-items: stretch; }
+:root.ordi .cmc-jour + .cmc-jour { margin-top: 0; }
+:root.ordi .cmc-jour { min-height: 96px; }
+:root.ordi .cmc-repas, :root.ordi .cmc-art, :root.ordi .cmc-cocher { cursor: pointer; }
+:root.ordi .cmc-repas:hover .cmc-repas-titre { text-decoration: underline; text-underline-offset: 2px; }
+:root.ordi .duo-gauche .week-nav { justify-content: flex-start; gap: 12px; }
+
+/* ---------- Petit écran de portable ou fenêtre réduite (1024 à 1279 px) ---------- */
+@media (max-width: 1279px) {
+  :root.ordi { --lat: 220px; }
+  :root.ordi .topbar { padding-inline: 32px; }
+  :root.ordi main { padding-inline: 32px; }
+  :root.ordi .agenda > .agenda-nav { grid-column: 2 / -1; }
+  :root.ordi .agenda > .agenda-filtres { grid-column: 1 / 3; grid-row: 2; }
+  :root.ordi .agenda > .agenda-ajouter { grid-row: 2; }
+  :root.ordi .agenda > .agenda-modes { width: 380px; }
+  :root.ordi .acc-haut { gap: 14px; }
+}
+
+/* ---------- Confirmations : petite fenêtre au centre (pas un panneau) ---------- */
+:root.ordi .sheet.confirmation {
+  top: 50%; bottom: auto; left: calc(50% + var(--lat) / 2); right: auto; width: min(440px, calc(100vw - var(--lat) - 48px)); height: auto;
+  border-radius: 22px; padding: 26px 28px 24px; transform: translate(-50%, -46%); opacity: 0; transition: transform .2s ease, opacity .2s ease;
+}
+:root.ordi .sheet-wrap.open .sheet.confirmation { transform: translate(-50%, -50%); opacity: 1; }
 </style>
 </head>
 <body>
@@ -3641,7 +3890,7 @@ Forme.install = function install() {
 // ---------------------------------------------------------------------------
 const APP_NAME = 'Tribu';
 // À incrémenter à chaque publication, avec la même valeur dans version.json.
-const APP_VERSION = '2026-12-12.2';
+const APP_VERSION = '2026-12-13.1';
 const SUPABASE_URL = 'https://svugddkrptqpjmywhorb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2dWdkZGtycHRxcGpteXdob3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5MjU5NDgsImV4cCI6MjEwODUwMTk0OH0.63RETgf7rbVMquGV-7ooY3qn-Qf31uVCA3ZBfqBvFcI';
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -4131,7 +4380,15 @@ const Nav = {
   construire() {
     const nav = $('.tabbar');
     if (!nav) return;
-    nav.innerHTML = ONGLETS.map((o) => `<button data-act="tab" data-tab="${o.id}" aria-label="${o.libelle}">${o.icone}<span>${o.libelle}</span></button>`).join('');
+    // Sur téléphone : la barre du bas (boutons d'onglet seuls). Sur ordinateur (CSS 80-ordinateur), la même barre devient
+    // la colonne de gauche : marque, onglets avec leurs sous-écrans (.nav-sous, remplie par Nav.marquer), Ajouter et Réglages.
+    nav.innerHTML = `<div class="nav-marque nav-ordi" aria-hidden="true"><img class="nav-logo" src="icon-192.png" alt="">${esc(APP_NAME)}</div>
+      ${ONGLETS.map((o, i) => `<button data-act="tab" data-tab="${o.id}" aria-label="${o.libelle}" title="${o.libelle} (touche ${i + 1})">${o.icone}<span>${o.libelle}</span><kbd class="nav-ordi">${i + 1}</kbd></button>
+      <div class="nav-sous nav-ordi" data-sous="${o.id}"></div>`).join('')}
+      <div class="nav-pied nav-ordi">
+        <button class="nav-ajout" data-act="ajout-rapide" title="Ajouter (touche N)">${ICON.plus}<span>Ajouter</span><kbd>N</kbd></button>
+        <button class="nav-reglages" data-act="settings">${Modules.get('reglages')?.icone || ''}<span>Réglages</span></button>
+      </div>`;
   },
   onglet(vue) { return Modules.get(vue)?.onglet || null; },
   // Résout une cible (onglet ou écran) vers l'écran à afficher.
@@ -4145,7 +4402,28 @@ const Nav = {
     }
     return cible === ECRAN_OUVERTURE ? 'plus' : this.resoudre(ECRAN_OUVERTURE);
   },
-  marquer(onglet) { $$('.tabbar button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === onglet ? 'page' : 'false')); },
+  marquer(onglet, m = null) {
+    $$('.tabbar button[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === onglet ? 'page' : 'false'));
+    // Sous-écrans de l'onglet courant, sous son bouton (colonne de gauche sur ordinateur ; masqués sur téléphone).
+    $$('.tabbar .nav-sous').forEach((n) => {
+      if (n.dataset.sous !== onglet || !m) { n.innerHTML = ''; return; }
+      n.innerHTML = this.sousEcrans(onglet).map((v) => `<button data-act="${v.act}" data-tab="${v.id}" data-id="${v.id}" aria-current="${v.ids.includes(m.id) ? 'page' : 'false'}">${esc(v.libelle)}</button>`).join('');
+    });
+  },
+  // Sous-écrans listés dans la colonne de gauche : les segments de l'onglet (deux écrans en duo n'en font qu'un), ou le menu « Plus ».
+  sousEcrans(onglet) {
+    if (onglet === 'plus') return Modules.vues('plus').map((v) => ({ id: v.id, ids: [v.id], libelle: v.segment, act: 'plus-ouvrir' }));
+    const vues = Modules.vues(onglet);
+    if (vues.length < 2) return [];
+    const out = [];
+    for (const v of vues) {
+      const d = Ecran.duo(v.id);
+      if (d && out.some((x) => x.ids.includes(v.id))) continue;
+      const ids = d ? d.slice(0, 2).filter((id) => vues.some((x) => x.id === id)) : [v.id];
+      out.push({ id: v.id, ids, libelle: d && ids.length > 1 ? d[2] : v.segment, act: 'tab' });
+    }
+    return out.length > 1 ? out : [];
+  },
   // Barre de segments de l'onglet courant (ou retour vers « Plus »).
   segments(m) {
     if (m.onglet === 'plus') return m.id === 'plus' ? '' : `<button class="btn small plus-retour" data-act="tab" data-tab="plus">${ICON.back} Plus</button>`;
@@ -4181,13 +4459,39 @@ const Nav = {
   },
 };
 // ---------------------------------------------------------------------------
+// Grand écran (ordinateur) : même appli, mise en page dédiée
+// ---------------------------------------------------------------------------
+// Ordinateur = fenêtre d'au moins 1024 px ET souris ou pavé tactile (une tablette au doigt garde la version téléphone).
+// La classe « ordi » posée sur <html> active src/css/80-ordinateur.css ; les écrans qui changent de structure
+// (Accueil, Repas + Courses, Agenda, Tâches) lisent Ecran.ordi() pendant leur rendu.
+const Ecran = {
+  requete: '(min-width: 1024px) and (hover: hover) and (pointer: fine)',
+  mq: null,
+  ordi() { return !!this.mq?.matches; },
+  // Écrans affichés côte à côte sur ordinateur : [gauche, droite, libellé dans la colonne de navigation].
+  DUOS: [['planning', 'courses', 'Repas et courses']],
+  duo(id) { return this.ordi() ? this.DUOS.find((d) => d.includes(id)) || null : null; },
+  installer() {
+    if (typeof window.matchMedia !== 'function') return;
+    this.mq = window.matchMedia(this.requete);
+    const appliquer = () => {
+      document.documentElement.classList.toggle('ordi', this.ordi());
+      // Changement de taille de fenêtre (ou écran débranché) : l'écran courant est redessiné dans l'autre mise en page.
+      if (state.loaded && !document.body.classList.contains('logged-out')) render();
+    };
+    document.documentElement.classList.toggle('ordi', this.ordi());
+    this.mq.addEventListener?.('change', appliquer);
+  },
+};
+Ecran.installer();
+// ---------------------------------------------------------------------------
 // Feuilles modales
 // ---------------------------------------------------------------------------
 const sheets = [];
-function openSheet(html, { full = false, onClose } = {}) {
+function openSheet(html, { full = false, onClose, classe = '' } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap';
-  wrap.innerHTML = `<div class="sheet-backdrop" data-act="close-sheet"></div><div class="sheet ${full ? 'full' : ''}" role="dialog" aria-modal="true">${full ? '' : '<div class="sheet-grip"></div>'}${html}</div>`;
+  wrap.innerHTML = `<div class="sheet-backdrop" data-act="close-sheet"></div><div class="sheet ${full ? 'full' : ''} ${classe}" role="dialog" aria-modal="true">${full ? '' : '<div class="sheet-grip"></div>'}${html}</div>`;
   document.body.append(wrap);
   sheets.push({ wrap, onClose });
   requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('open')));
@@ -4208,7 +4512,7 @@ function confirmSheet(message, okLabel = 'Confirmer', danger = true) {
     let done = false;
     const el = openSheet(`<p style="font-size:17px;font-weight:600;margin:4px 0 16px">${esc(message)}</p>
       <div class="grid2"><button class="btn" data-x="no">Annuler</button><button class="btn ${danger ? 'primary' : 'primary'}" data-x="yes" style="${danger ? 'background:var(--danger);border-color:var(--danger)' : ''}">${esc(okLabel)}</button></div>`,
-      { onClose: () => { if (!done) resolve(false); } });
+      { onClose: () => { if (!done) resolve(false); }, classe: 'confirmation' });
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-x]');
       if (!b) return;
@@ -5063,11 +5367,18 @@ function render() {
   const main = $('#main');
   let m = Modules.get(state.tab);
   if (!m || !m.rendu || !Modules.visible(m)) { state.tab = Nav.resoudre(ECRAN_OUVERTURE); m = Modules.get(state.tab); }
-  $('#title').textContent = Modules.titre(m);
-  Nav.marquer(m.onglet);
+  const duo = Ecran.duo(m.id);
+  $('#title').textContent = duo ? duo[2] : Modules.titre(m);
+  Nav.marquer(m.onglet, m);
+  // Repères pour la mise en page ordinateur (largeur de l'écran, titre masqué sur l'Accueil…).
+  document.body.dataset.ecran = duo ? 'duo' : m.id;
+  document.body.dataset.onglet = m.onglet;
   if (m.onglet !== 'plus') store.set(`vue:${m.onglet}`, m.id);
-  let vue;
-  try { vue = m.rendu(); } catch (e) { console.error(`écran ${m.id}`, e); vue = `<div class="empty"><p>Cet écran n'a pas pu s'afficher.</p></div>`; }
+  const dessiner = (x) => { try { return x.rendu(); } catch (e) { console.error(`écran ${x.id}`, e); return `<div class="empty"><p>Cet écran n'a pas pu s'afficher.</p></div>`; } };
+  // Ordinateur : deux écrans liés côte à côte (Repas à gauche, Courses à droite).
+  const vue = duo && duo.slice(0, 2).every((id) => Modules.get(id)?.rendu && Modules.visible(Modules.get(id)))
+    ? `<div class="duo">${duo.slice(0, 2).map((id, i) => `<section class="duo-col duo-${i ? 'droite' : 'gauche'}" data-duo="${id}"><h2 class="duo-titre">${esc(Modules.get(id).segment || Modules.titre(Modules.get(id)))}</h2>${dessiner(Modules.get(id))}</section>`).join('')}</div>`
+    : dessiner(m);
   main.innerHTML = (state.offline ? `<div class="offline-banner">${ICON.info} Hors ligne : données du dernier chargement${Queue.size() ? ` · ${Queue.size()} saisie(s) en attente` : ''}</div>` : '') + Nav.segments(m) + vue;
   Nav.centrerSegment(main);
 }
@@ -5110,9 +5421,20 @@ document.addEventListener('change', (e) => {
   // Menu « Plus » : afficher ou masquer un écran facultatif (batch cooking…).
   if (e.target.dataset.afficher) Modules.masquer(e.target.dataset.afficher, !e.target.checked);
 });
+// Clavier (ordinateur) : Échap ferme le panneau ouvert ; Ctrl (ou Cmd) + Entrée enregistre le formulaire du panneau ;
+// hors saisie et sans panneau ouvert : 1 à 5 ouvrent les onglets, N ouvre « Ajouter ».
+const enSaisie = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (sheets.length) closeSheet();
+  if (e.key === 'Escape') { if (sheets.length) closeSheet(); return; }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && sheets.length) {
+    const f = topSheet()?.querySelector('form');
+    if (f) { e.preventDefault(); f.requestSubmit(); }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || enSaisie(e.target) || sheets.length || !state.loaded || document.body.classList.contains('logged-out')) return;
+  const onglet = ONGLETS[Number(e.key) - 1];
+  if (/^[1-9]$/.test(e.key) && onglet) { e.preventDefault(); ACTIONS.tab({ dataset: { tab: onglet.id } }); return; }
+  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); ACTIONS['ajout-rapide'](); }
 });
 
 // ---------------------------------------------------------------------------
@@ -5712,6 +6034,75 @@ function carteTaches() {
     ${l.length > max ? `<button class="btn small block" data-act="tab" data-tab="taches">Voir les ${l.length} tâches</button>` : ''}</section>`;
 }
 
+// --- Ordinateur : repas des prochains jours et bloc « Les prochains jours » ----------------
+// Repas prévus sur les 7 prochains jours (3 au plus), au lieu du seul repas du jour.
+function carteRepasOrdi() {
+  const C = Modules.get('cuisine-mc')?.expose;
+  const tete = entete(ICON.chef, 'Repas', 'planning');
+  if (!C?.repasDuJour?.()) return carteRepas();
+  const auj = minuitLocal(new Date());
+  const vus = new Set(), jours = [];
+  for (let i = 0; i < 7 && jours.length < 3; i++) {
+    const j = C.repasDuJour(addDays(auj, i));
+    if (j?.repas?.length && j.date === isoDate(addDays(auj, i)) && !vus.has(j.date)) { vus.add(j.date); jours.push(j); }
+  }
+  if (!jours.length) return carteRepas();
+  const quand = (iso) => { const e = Math.round((isoToDate(iso) - auj) / 864e5); return e === 0 ? 'Aujourd\'hui' : e === 1 ? 'Demain' : majuscule1(isoToDate(iso).toLocaleDateString('fr-FR', { weekday: 'long' })); };
+  return `<section class="card acc-carte acc-d-repas">${tete}<div class="acc-repas">${jours.flatMap((j) => j.repas.map((r) => `
+    <button class="acc-repas-l" data-act="cmc-recette" data-id="${esc(r.id)}">
+      ${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : `<span class="acc-repas-vide">${ICON.chef}</span>`}
+      <span><b>${esc(r.titre)}</b><span class="small muted">${esc(quand(j.date))}${r.duree ? ` · ${r.duree} min` : ''}</span></span>
+    </button>`)).join('')}</div></section>`;
+}
+const minuitLocal = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const majuscule1 = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+
+// Les 7 prochains jours : événements de l'agenda et TOUTES les tâches ouvertes (en retard, datées, plus tard, sans date).
+function prochainsJours(maintenant = new Date(), { evenements = [], taches = [] } = {}) {
+  const auj = isoDate(maintenant);
+  const fin = isoDate(addDays(minuitLocal(maintenant), 6));
+  const jours = [];
+  for (let i = 0; i < 7; i++) { const d = addDays(minuitLocal(maintenant), i); jours.push({ iso: isoDate(d), date: d, elements: [] }); }
+  const cle = (x) => `${x.heure ? '1' : '0'}${x.heure || ''}`;
+  for (const e of evenements) { const j = jours.find((x) => x.iso === e.date); if (j) j.elements.push({ ...e, sorte: 'evenement' }); }
+  const ouvertes = taches.filter((t) => !t.fait);
+  for (const t of ouvertes) {
+    if (!t.echeance || t.echeance < auj || t.echeance > fin) continue;
+    jours.find((x) => x.iso === t.echeance).elements.push({ sorte: 'tache', id: t.id, titre: t.titre, heure: t.heure ? String(t.heure).slice(0, 5) : null, responsable: t.responsable || null, priorite: t.priorite || 0 });
+  }
+  for (const j of jours) j.elements.sort((a, b) => cle(a).localeCompare(cle(b)));
+  const tri = (a, b) => String(a.echeance || '').localeCompare(String(b.echeance || '')) || (b.priorite || 0) - (a.priorite || 0) || String(a.titre).localeCompare(String(b.titre));
+  return {
+    jours,
+    retard: ouvertes.filter((t) => t.echeance && t.echeance < auj).sort(tri),
+    plusTard: ouvertes.filter((t) => t.echeance && t.echeance > fin).sort(tri),
+    sansDate: ouvertes.filter((t) => !t.echeance).sort(tri),
+  };
+}
+function carteProchainsJours() {
+  const A = Modules.get('agenda');
+  const maintenant = new Date();
+  let evenements = [];
+  try { evenements = (A?.agenda?.(minuitLocal(maintenant), addDays(minuitLocal(maintenant), 6)) || []).filter((e) => e.type !== 'fete'); } catch (e) { console.warn('prochains jours', e); }
+  const p = prochainsJours(maintenant, { evenements, taches: window.Taches?.liste?.({ ouvertes: true }) || [] });
+  const qui = (id) => memberById(id)?.nom || '';
+  const fmtH = (h) => { const [a, b] = String(h).split(':').map(Number); return b ? `${a} h ${String(b).padStart(2, '0')}` : `${a} h`; };
+  const tache = (t, detail = '') => `<li class="acc-pj-tache"><button class="acc-coche" role="checkbox" aria-checked="false" aria-label="Fait : ${esc(t.titre)}" data-act="accueil-cocher" data-id="${esc(t.id)}"></button>
+    <button class="acc-pj-l" data-act="taches-ouvrir" data-id="${esc(t.id)}"><span>${esc(t.titre)}</span>${[detail, t.heure ? fmtH(t.heure) : '', qui(t.responsable)].filter(Boolean).length ? `<small>${esc([detail, t.heure ? fmtH(t.heure) : '', qui(t.responsable)].filter(Boolean).join(' · '))}</small>` : ''}</button></li>`;
+  const evenement = (e) => `<li class="acc-pj-ev" style="--agenda-c:${e.couleur || 'var(--muted)'}"><button class="acc-pj-l" ${e.act ? `data-act="${esc(e.act)}" ${Object.entries(e.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}` : 'disabled'}>
+    <span>${esc(e.titre)}</span><small>${esc([e.heure ? fmtH(e.heure) : 'Journée', e.detail].filter(Boolean).join(' · '))}</small></button></li>`;
+  const nomJour = (j, i) => (i === 0 ? 'Aujourd\'hui' : i === 1 ? 'Demain' : majuscule1(j.date.toLocaleDateString('fr-FR', { weekday: 'long' })));
+  const fmtJ = (iso) => isoToDate(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  const colonnes = p.jours.map((j, i) => `<div class="acc-pj-jour${i === 0 ? ' auj' : ''}">
+    <button class="acc-pj-tete" data-act="agenda-jour" data-date="${j.iso}"><b>${esc(nomJour(j, i))}</b><small>${j.date.getDate()}</small></button>
+    ${j.elements.length ? `<ul>${j.elements.map((x) => (x.sorte === 'tache' ? tache(x) : evenement(x))).join('')}</ul>` : '<p class="acc-pj-rien">Rien de prévu</p>'}</div>`).join('');
+  const groupe = (titre, l, cls, detail) => (l.length ? `<div class="acc-pj-groupe ${cls}"><h3>${esc(titre)} <span>${l.length}</span></h3><ul>${l.map((t) => tache(t, detail(t))).join('')}</ul></div>` : '');
+  const cote = groupe('En retard', p.retard, 'retard', (t) => fmtJ(t.echeance)) + groupe('Plus tard', p.plusTard, '', (t) => fmtJ(t.echeance)) + groupe('Sans date', p.sansDate, '', () => '');
+  return `<section class="card acc-carte acc-pj">
+    <div class="acc-pj-entete">${entete(I('<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>'), 'Les prochains jours', 'agenda')}<button class="btn small" data-act="taches-nouvelle">${ICON.plus} Tâche</button><button class="btn small" data-act="agenda-nouveau">${ICON.plus} Événement</button></div>
+    <div class="acc-pj-corps"><div class="acc-pj-semaine">${colonnes}</div>${cote ? `<aside class="acc-pj-cote">${cote}</aside>` : ''}</div></section>`;
+}
+
 function rendu() {
   if (poele.statut !== 'ok' || !poele.etat) chargerCache();
   programmer();
@@ -5720,8 +6111,11 @@ function rendu() {
   const h = new Date().getHours();
   const salut = h < 5 || h >= 18 ? 'Bonsoir' : 'Bonjour';
   const jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const salutation = `<header class="acc-salut"><h1>${salut}${nom ? ` ${esc(nom)}` : ''}</h1><p class="muted">${esc(jour.charAt(0).toUpperCase() + jour.slice(1))}</p></header>`;
+  // Ordinateur : Poêle, Énergie et Repas sur une ligne ; dessous, la semaine qui vient avec toutes les tâches.
+  if (Ecran.ordi()) return `<div class="acc acc-ordi">${salutation}<div class="acc-haut">${cartePoele()}${carteEnergie()}${carteRepasOrdi()}</div>${carteProchainsJours()}</div>`;
   return `<div class="acc">
-    <header class="acc-salut"><h1>${salut}${nom ? ` ${esc(nom)}` : ''}</h1><p class="muted">${esc(jour.charAt(0).toUpperCase() + jour.slice(1))}</p></header>
+    ${salutation}
     ${cartePoele()}${carteEnergie()}${carteRepas()}${carteTaches()}
   </div>`;
 }
@@ -5772,7 +6166,7 @@ Modules.register({
       setTimeout(() => { if (state.tab === 'accueil' && !sheets.length) render(); }, 450);
     },
   },
-  expose: { etatPoele, autonomiePoele, ageReleve, consoPoele, MAX_AGE_POELE },
+  expose: { etatPoele, autonomiePoele, ageReleve, consoPoele, MAX_AGE_POELE, prochainsJours },
 });
 })();
 // ==== module agenda ====
@@ -6326,6 +6720,67 @@ function vueSemaine(a, b) {
   const nb = items.filter((e) => e.date < auj && e.type !== 'ferie').length;
   return `<details class="agenda-passes"><summary>Début de semaine (${esc(de(passes[0]))}${passes.length > 1 ? ` → ${esc(de(passes[passes.length - 1]))}` : ''})${nb ? ` · ${nb} élément${nb > 1 ? 's' : ''}` : ''}</summary>${passes.map(carte).join('')}</details>${suite.map(carte).join('')}`;
 }
+// --- Semaine sur ordinateur : 7 colonnes avec les heures ------------------------
+// Place les éléments horaires d'une journée : minutes de début et de fin, et colonne (col sur cols) quand ils se chevauchent.
+const enMinutes = (h) => { const [a, b] = String(h || '0:0').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
+function dispositionJour(items) {
+  const l = items.filter((e) => e.heure).map((e) => {
+    const debut = enMinutes(e.heure);
+    let fin = e.heureFin ? enMinutes(e.heureFin) : debut + (e.type === 'evenement' || e.type === 'rdv' || e.type === 'activite' ? 60 : 30);
+    if (fin <= debut) fin = e.heureFin ? 24 * 60 : debut + 30; // fin le lendemain : jusqu'à minuit ; durée nulle : 30 min
+    return { e, debut, fin: Math.min(fin, 24 * 60), col: 0, cols: 1 };
+  }).sort((x, y) => x.debut - y.debut || y.fin - x.fin);
+  let groupe = [], finGroupe = -1;
+  const clore = () => { const n = Math.max(1, ...groupe.map((x) => x.col + 1)); for (const x of groupe) x.cols = n; groupe = []; };
+  for (const x of l) {
+    if (x.debut >= finGroupe) { clore(); finGroupe = -1; }
+    const prises = new Set(groupe.filter((y) => y.fin > x.debut).map((y) => y.col));
+    while (prises.has(x.col)) x.col++;
+    groupe.push(x);
+    finGroupe = Math.max(finGroupe, x.fin);
+  }
+  clore();
+  return l;
+}
+// Plage d'heures affichée : 8 h – 20 h au moins, élargie aux éléments de la semaine.
+function plageHeures(places) {
+  let min = 8, max = 20;
+  for (const x of places) { min = Math.min(min, Math.floor(x.debut / 60)); max = Math.max(max, Math.ceil(x.fin / 60)); }
+  return [Math.max(0, min), Math.min(24, max)];
+}
+function vueSemaineOrdi(a, b) {
+  const items = elementsAffiches(a, b);
+  const auj = isoDate(new Date());
+  const jours = [];
+  for (let d = a; d <= b; d = addDays(d, 1)) jours.push(d);
+  const parJour = jours.map((d) => { const iso = isoDate(d); const l = items.filter((e) => e.date === iso); return { d, iso, journee: l.filter((e) => !e.heure), places: dispositionJour(l) }; });
+  const [h0, h1] = plageHeures(parJour.flatMap((j) => j.places));
+  const H = 48; // pixels par heure
+  const act = (e) => (e.act ? `data-act="${esc(e.act)}" ${dataAttrs(e.data)}` : 'disabled');
+  const bloc = (x) => {
+    const e = x.e, top = ((x.debut - h0 * 60) / 60) * H, haut = Math.max(22, ((x.fin - x.debut) / 60) * H - 2);
+    const court = haut < 40; // une seule ligne : l'heure devant le titre
+    return `<button type="button" class="ags-ev t-${esc(e.type || 'evenement')}${e.externe ? ' externe' : ''}${court ? ' court' : ''}" style="--agenda-c:${e.couleur || COULEUR_FOYER};top:${top}px;height:${haut}px;left:calc(${x.col} * 100% / ${x.cols} + 3px);width:calc(100% / ${x.cols} - 6px)" ${act(e)}
+      title="${esc([fmtHeure(e.heure) + (e.heureFin && e.heureFin !== e.heure ? ` – ${fmtHeure(e.heureFin)}` : ''), e.titre, e.detail].filter(Boolean).join(' · '))}">
+      ${court ? `<b>${esc(fmtHeure(e.heure))} · ${icoType(e)}${esc(e.titre)}</b>` : `<b>${icoType(e)}${esc(e.titre)}</b><span>${esc(fmtHeure(e.heure))}${e.detail ? ` · ${esc(e.detail)}` : ''}</span>`}</button>`;
+  };
+  const puce = (e) => `<button type="button" class="ags-puce t-${esc(e.type || 'evenement')}${e.externe ? ' externe' : ''}" style="--agenda-c:${e.couleur || COULEUR_FOYER}" ${act(e)} title="${esc([e.titre, e.detail].filter(Boolean).join(' · '))}">${icoType(e)}${esc(e.titre)}</button>`;
+  const maintenant = new Date();
+  const mtn = maintenant.getHours() * 60 + maintenant.getMinutes();
+  const ligneMaintenant = mtn >= h0 * 60 && mtn <= h1 * 60 ? `<i class="ags-maintenant" style="top:${((mtn - h0 * 60) / 60) * H}px"></i>` : '';
+  const heures = [];
+  for (let h = h0; h < h1; h++) heures.push(`<span style="top:${(h - h0) * H}px">${h} h</span>`);
+  const creneaux = (iso) => { const out = []; for (let h = h0; h < h1; h++) out.push(`<button type="button" class="ags-creneau" data-act="agenda-creneau" data-date="${iso}" data-heure="${pad(h)}:00" aria-label="Nouvel événement le ${esc(fmtJourLong(dIso(iso)))} à ${h} h" tabindex="-1"></button>`); return out.join(''); };
+  return `<section class="card agenda-carte ags" style="--ags-h:${H}px">
+    <div class="ags-ligne ags-tete"><span></span>${parJour.map((j) => {
+      const v = affiche('vacances') && vacancesDu(j.iso);
+      return `<button type="button" class="ags-jour${j.iso === auj ? ' auj' : ''}${v ? ' vac' : ''}" data-act="agenda-jour" data-date="${j.iso}" title="${esc(v ? v.titre : 'Voir la journée')}"><small>${esc(maj(JOURS[jourIso(j.d) - 1].slice(0, 3)))}.</small><b>${j.d.getDate()}</b></button>`;
+    }).join('')}</div>
+    <div class="ags-ligne ags-journee"><span class="ags-lib">journée</span>${parJour.map((j) => `<div class="ags-cellule${j.iso === auj ? ' auj' : ''}">${j.journee.map(puce).join('')}</div>`).join('')}</div>
+    <div class="ags-ligne ags-corps" style="height:${(h1 - h0) * H}px"><div class="ags-heures">${heures.join('')}</div>
+      ${parJour.map((j) => `<div class="ags-col${j.iso === auj ? ' auj' : ''}">${creneaux(j.iso)}${j.places.map(bloc).join('')}${j.iso === auj ? ligneMaintenant : ''}</div>`).join('')}</div>
+  </section>`;
+}
 function vueMois(a, b) {
   const c = curseur();
   const items = elementsAffiches(a, b);
@@ -6337,12 +6792,15 @@ function vueMois(a, b) {
     const iso = isoDate(d);
     const l = items.filter((e) => e.date === iso && e.type !== 'ferie');
     const cls = [d.getMonth() !== c.getMonth() && 'hors', iso === auj && 'auj', iso === choisi && 'choisi', affiche('vacances') && vacancesDu(iso) && 'vac', feries.has(iso) && 'ferie'].filter(Boolean).join(' ');
-    const points = l.slice(0, 3).map((e) => pastille(e.couleur)).join('') + (l.length > 3 ? '<small>+</small>' : '');
+    // Ordinateur : la case est assez grande pour les titres (3 au plus) ; téléphone : des pastilles.
+    const points = Ecran.ordi()
+      ? l.slice(0, 3).map((e) => `<span class="agenda-mini" style="--agenda-c:${e.couleur || COULEUR_FOYER}">${esc(e.heure ? `${fmtHeure(e.heure)} ` : '')}${esc(e.titre)}</span>`).join('') + (l.length > 3 ? `<small>+${l.length - 3}</small>` : '')
+      : l.slice(0, 3).map((e) => pastille(e.couleur)).join('') + (l.length > 3 ? '<small>+</small>' : '');
     cases += `<button type="button" class="agenda-case ${cls}" data-act="agenda-choisir" data-date="${iso}" aria-pressed="${iso === choisi}" aria-label="${esc(fmtJourLong(d))}${l.length ? `, ${l.length} élément${l.length > 1 ? 's' : ''}` : ''}"><span>${d.getDate()}</span><span class="agenda-points">${points}</span></button>`;
   }
-  return `<section class="card agenda-carte agenda-mois"><div class="agenda-grille">${JOURS_COURT.map((j) => `<span class="agenda-entete-j">${j}</span>`).join('')}${cases}</div>
+  return `<div class="agenda-mois-bloc"><section class="card agenda-carte agenda-mois"><div class="agenda-grille">${JOURS_COURT.map((j) => `<span class="agenda-entete-j">${j}</span>`).join('')}${cases}</div>
     <p class="agenda-legende muted small"><span class="agenda-leg vac"></span> vacances scolaires · <span class="agenda-leg ferie"></span> jour férié</p></section>
-    ${bandeaux(choisi)}<section class="card agenda-carte"><button type="button" class="agenda-jour-titre" data-act="agenda-jour" data-date="${choisi}"><b>${esc(maj(fmtJourLong(dIso(choisi))))}</b>${ICON.next}</button>${listeJour(choisi, items)}</section>`;
+    ${bandeaux(choisi)}<section class="card agenda-carte"><button type="button" class="agenda-jour-titre" data-act="agenda-jour" data-date="${choisi}"><b>${esc(maj(fmtJourLong(dIso(choisi))))}</b>${ICON.next}</button>${listeJour(choisi, items)}</section></div>`;
 }
 function vuePersonnes(a, b) {
   const items = elementsAffiches(a, b);
@@ -6353,7 +6811,7 @@ function vuePersonnes(a, b) {
   });
   const tous = items.filter((e) => !(e.membres || []).length && e.type !== 'ferie' && e.type !== 'fete' && !(e.ev && (e.ev.responsable || e.ev.responsable_retour)));
   if (!vue.filtre && tous.length) blocs.push(`<section class="card agenda-carte agenda-personne"><h3>${pastille(COULEUR_FOYER)}Toute la famille</h3><ol class="agenda-liste">${tous.map((e) => ligne(e, { date: true })).join('')}</ol></section>`);
-  return blocs.join('') || '<div class="empty"><p>Ajoute les membres du foyer dans les réglages pour voir l\'agenda de chacun.</p></div>';
+  return blocs.length ? `<div class="agenda-personnes">${blocs.join('')}</div>` : '<div class="empty"><p>Ajoute les membres du foyer dans les réglages pour voir l\'agenda de chacun.</p></div>';
 }
 function rendu() {
   const [a, b] = periode();
@@ -6361,7 +6819,7 @@ function rendu() {
   const filtres = state.members.length > 1 ? `<div class="chips agenda-filtres" role="group" aria-label="Filtrer par membre">
     <button type="button" class="chip" data-act="agenda-filtre" data-id="" aria-pressed="${!vue.filtre}">Tout le monde</button>
     ${state.members.map((m) => `<button type="button" class="chip" data-act="agenda-filtre" data-id="${m.id}" aria-pressed="${vue.filtre === m.id}">${pastille(couleurMembre(m.id))}${esc(m.nom)}</button>`).join('')}</div>` : '';
-  const corps = vue.mode === 'jour' ? vueJour(a) : vue.mode === 'mois' ? vueMois(a, b) : vue.mode === 'personnes' ? vuePersonnes(a, b) : vueSemaine(a, b);
+  const corps = vue.mode === 'jour' ? vueJour(a) : vue.mode === 'mois' ? vueMois(a, b) : vue.mode === 'personnes' ? vuePersonnes(a, b) : Ecran.ordi() ? vueSemaineOrdi(a, b) : vueSemaine(a, b);
   return `<div class="agenda">
     <div class="agenda-modes" role="tablist" aria-label="Vue">${modes.map(([k, l]) => `<button type="button" role="tab" data-act="agenda-mode" data-mode="${k}" aria-selected="${vue.mode === k}">${l}</button>`).join('')}</div>
     <div class="agenda-nav">
@@ -6467,10 +6925,10 @@ async function supprimer(ev, portee, date) {
 }
 
 // Formulaire complet. ev = événement existant (ou valeurs préremplies sans id) ; occurrence = modifier cette fois seulement.
-function formulaire(ev = null, { occurrence = null } = {}) {
+function formulaire(ev = null, { occurrence = null, debut = null } = {}) {
   const base = ev || {};
   const b0 = base.debut ? bornes(base) : null;
-  const deb = occurrence ? occurrence.debut : b0 ? b0.debut : avecHeure(curseur(), isoDate(curseur()) === isoDate(new Date()) ? hm(new Date(Math.ceil(Date.now() / 1800e3) * 1800e3)) : '09:00');
+  const deb = occurrence ? occurrence.debut : b0 ? b0.debut : debut || avecHeure(curseur(), isoDate(curseur()) === isoDate(new Date()) ? hm(new Date(Math.ceil(Date.now() / 1800e3) * 1800e3)) : '09:00');
   const finD = occurrence ? occurrence.fin : base.debut ? (base.journee ? addDays(b0.debut, b0.jours) : new Date(b0.debut.getTime() + b0.duree)) : new Date(deb.getTime() + 3600e3);
   const journee = !!base.journee;
   const rec = occurrence ? null : base.recurrence || null;
@@ -6663,6 +7121,8 @@ Modules.register({
     'agenda-jour': (b) => { vue.curseur = dIso(b.dataset.date); vue.mode = 'jour'; store.set('agenda:vue', 'jour'); if (state.tab !== 'agenda') switchTab('agenda'); else render(); },
     'agenda-choisir': (b) => { vue.jour = b.dataset.date; render(); },
     'agenda-nouveau': () => formulaire(),
+    // Ordinateur : clic sur un créneau vide de la semaine → nouvel événement à ce jour et cette heure.
+    'agenda-creneau': (b) => formulaire(null, { debut: avecHeure(dIso(b.dataset.date), b.dataset.heure) }),
     'agenda-voir': (b) => voir(b.dataset.id, b.dataset.date),
     'agenda-reglages': () => reglages(),
   },
@@ -6707,7 +7167,7 @@ Modules.register({
       formulaire({ ...versLigne(p), id: undefined });
     },
   },
-  expose: { occurrences, prochaine, regleTexte, versRRule, depuisRRule, rappelsPeriode, idModif, rappelsPersonnes: (a, b) => rappelsPeriode(evenements, a, b), parseEvenement, versLigne, joursFeries, paques, feriesDepuisApi, vacancesDepuisApi,
+  expose: { dispositionJour, plageHeures, occurrences, prochaine, regleTexte, versRRule, depuisRRule, rappelsPeriode, idModif, rappelsPersonnes: (a, b) => rappelsPeriode(evenements, a, b), parseEvenement, versLigne, joursFeries, paques, feriesDepuisApi, vacancesDepuisApi,
     fetesFamille, anniversairesMembres, slotMembre, fmtHeure, fmtJourCourt, titrePeriode, periode, bornes },
 });
 })();
@@ -8377,7 +8837,7 @@ function variablesTheme() {
 function placer() {
   if (!hote) return;
   const place = $('[data-poele-place]');
-  const barre = $('.tabbar');
+  const barre = Ecran.ordi() ? null : $('.tabbar');
   if (!place) return;
   const haut = Math.max(0, place.getBoundingClientRect().top);
   const bas = barre ? barre.getBoundingClientRect().height : 0;
@@ -9337,6 +9797,11 @@ function rendu() {
   const ouvertes = D.taches.filter((t) => !t.fait);
   const retard = ouvertes.filter((t) => t.echeance && t.echeance < aujourdhui()).length;
   const vues = [['taches', 'Tâches', ouvertes.length ? `<span class="taches-pastille ${retard ? 'retard' : ''}">${ouvertes.length}</span>` : ''], ['listes', 'Listes', ''], ['envies', 'Envies', '']];
+  // Ordinateur : tâches, listes et envies visibles ensemble, en colonnes.
+  if (Ecran.ordi()) {
+    const col = (v, titre, html) => `<section class="taches-col taches-col-${v}"><h2 class="taches-col-titre">${titre}</h2>${html}</section>`;
+    return `<div class="taches taches-ordi">${col('taches', `Tâches${vues[0][2]}`, vueTaches())}${col('listes', 'Listes', vueListes())}${col('envies', 'Envies', vueEnvies())}</div>`;
+  }
   const corps = ui.vue === 'listes' ? vueListes() : ui.vue === 'envies' ? vueEnvies() : vueTaches();
   return `<div class="taches">
     <div class="seg taches-vues" role="tablist" aria-label="Tâches, listes et envies">${vues.map(([v, l, b]) => `<button role="tab" data-act="taches-vue" data-v="${v}" aria-pressed="${ui.vue === v}" aria-selected="${ui.vue === v}">${l}${b}</button>`).join('')}</div>
