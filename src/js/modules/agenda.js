@@ -547,6 +547,67 @@ function vueSemaine(a, b) {
   const nb = items.filter((e) => e.date < auj && e.type !== 'ferie').length;
   return `<details class="agenda-passes"><summary>Début de semaine (${esc(de(passes[0]))}${passes.length > 1 ? ` → ${esc(de(passes[passes.length - 1]))}` : ''})${nb ? ` · ${nb} élément${nb > 1 ? 's' : ''}` : ''}</summary>${passes.map(carte).join('')}</details>${suite.map(carte).join('')}`;
 }
+// --- Semaine sur ordinateur : 7 colonnes avec les heures ------------------------
+// Place les éléments horaires d'une journée : minutes de début et de fin, et colonne (col sur cols) quand ils se chevauchent.
+const enMinutes = (h) => { const [a, b] = String(h || '0:0').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
+function dispositionJour(items) {
+  const l = items.filter((e) => e.heure).map((e) => {
+    const debut = enMinutes(e.heure);
+    let fin = e.heureFin ? enMinutes(e.heureFin) : debut + (e.type === 'evenement' || e.type === 'rdv' || e.type === 'activite' ? 60 : 30);
+    if (fin <= debut) fin = e.heureFin ? 24 * 60 : debut + 30; // fin le lendemain : jusqu'à minuit ; durée nulle : 30 min
+    return { e, debut, fin: Math.min(fin, 24 * 60), col: 0, cols: 1 };
+  }).sort((x, y) => x.debut - y.debut || y.fin - x.fin);
+  let groupe = [], finGroupe = -1;
+  const clore = () => { const n = Math.max(1, ...groupe.map((x) => x.col + 1)); for (const x of groupe) x.cols = n; groupe = []; };
+  for (const x of l) {
+    if (x.debut >= finGroupe) { clore(); finGroupe = -1; }
+    const prises = new Set(groupe.filter((y) => y.fin > x.debut).map((y) => y.col));
+    while (prises.has(x.col)) x.col++;
+    groupe.push(x);
+    finGroupe = Math.max(finGroupe, x.fin);
+  }
+  clore();
+  return l;
+}
+// Plage d'heures affichée : 8 h – 20 h au moins, élargie aux éléments de la semaine.
+function plageHeures(places) {
+  let min = 8, max = 20;
+  for (const x of places) { min = Math.min(min, Math.floor(x.debut / 60)); max = Math.max(max, Math.ceil(x.fin / 60)); }
+  return [Math.max(0, min), Math.min(24, max)];
+}
+function vueSemaineOrdi(a, b) {
+  const items = elementsAffiches(a, b);
+  const auj = isoDate(new Date());
+  const jours = [];
+  for (let d = a; d <= b; d = addDays(d, 1)) jours.push(d);
+  const parJour = jours.map((d) => { const iso = isoDate(d); const l = items.filter((e) => e.date === iso); return { d, iso, journee: l.filter((e) => !e.heure), places: dispositionJour(l) }; });
+  const [h0, h1] = plageHeures(parJour.flatMap((j) => j.places));
+  const H = 48; // pixels par heure
+  const act = (e) => (e.act ? `data-act="${esc(e.act)}" ${dataAttrs(e.data)}` : 'disabled');
+  const bloc = (x) => {
+    const e = x.e, top = ((x.debut - h0 * 60) / 60) * H, haut = Math.max(22, ((x.fin - x.debut) / 60) * H - 2);
+    const court = haut < 40; // une seule ligne : l'heure devant le titre
+    return `<button type="button" class="ags-ev t-${esc(e.type || 'evenement')}${e.externe ? ' externe' : ''}${court ? ' court' : ''}" style="--agenda-c:${e.couleur || COULEUR_FOYER};top:${top}px;height:${haut}px;left:calc(${x.col} * 100% / ${x.cols} + 3px);width:calc(100% / ${x.cols} - 6px)" ${act(e)}
+      title="${esc([fmtHeure(e.heure) + (e.heureFin && e.heureFin !== e.heure ? ` – ${fmtHeure(e.heureFin)}` : ''), e.titre, e.detail].filter(Boolean).join(' · '))}">
+      ${court ? `<b>${esc(fmtHeure(e.heure))} · ${icoType(e)}${esc(e.titre)}</b>` : `<b>${icoType(e)}${esc(e.titre)}</b><span>${esc(fmtHeure(e.heure))}${e.detail ? ` · ${esc(e.detail)}` : ''}</span>`}</button>`;
+  };
+  const puce = (e) => `<button type="button" class="ags-puce t-${esc(e.type || 'evenement')}${e.externe ? ' externe' : ''}" style="--agenda-c:${e.couleur || COULEUR_FOYER}" ${act(e)} title="${esc([e.titre, e.detail].filter(Boolean).join(' · '))}">${icoType(e)}${esc(e.titre)}</button>`;
+  const maintenant = new Date();
+  const mtn = maintenant.getHours() * 60 + maintenant.getMinutes();
+  const ligneMaintenant = mtn >= h0 * 60 && mtn <= h1 * 60 ? `<i class="ags-maintenant" style="top:${((mtn - h0 * 60) / 60) * H}px"></i>` : '';
+  const heures = [];
+  for (let h = h0; h < h1; h++) heures.push(`<span style="top:${(h - h0) * H}px">${h} h</span>`);
+  const creneaux = (iso) => { const out = []; for (let h = h0; h < h1; h++) out.push(`<button type="button" class="ags-creneau" data-act="agenda-creneau" data-date="${iso}" data-heure="${pad(h)}:00" aria-label="Nouvel événement le ${esc(fmtJourLong(dIso(iso)))} à ${h} h" tabindex="-1"></button>`); return out.join(''); };
+  return `<section class="card agenda-carte ags" style="--ags-h:${H}px">
+    <div class="ags-ligne ags-tete"><span></span>${parJour.map((j) => {
+      const v = affiche('vacances') && vacancesDu(j.iso);
+      return `<button type="button" class="ags-jour${j.iso === auj ? ' auj' : ''}${v ? ' vac' : ''}" data-act="agenda-jour" data-date="${j.iso}" title="${esc(v ? v.titre : 'Voir la journée')}"><small>${esc(maj(JOURS[jourIso(j.d) - 1].slice(0, 3)))}.</small><b>${j.d.getDate()}</b></button>`;
+    }).join('')}</div>
+    <div class="ags-ligne ags-journee"><span class="ags-lib">journée</span>${parJour.map((j) => `<div class="ags-cellule${j.iso === auj ? ' auj' : ''}">${j.journee.map(puce).join('')}</div>`).join('')}</div>
+    <div class="ags-ligne ags-corps" style="height:${(h1 - h0) * H}px"><div class="ags-heures">${heures.join('')}</div>
+      ${parJour.map((j) => `<div class="ags-col${j.iso === auj ? ' auj' : ''}">${creneaux(j.iso)}${j.places.map(bloc).join('')}${j.iso === auj ? ligneMaintenant : ''}</div>`).join('')}</div>
+  </section>`;
+}
 function vueMois(a, b) {
   const c = curseur();
   const items = elementsAffiches(a, b);
@@ -558,12 +619,15 @@ function vueMois(a, b) {
     const iso = isoDate(d);
     const l = items.filter((e) => e.date === iso && e.type !== 'ferie');
     const cls = [d.getMonth() !== c.getMonth() && 'hors', iso === auj && 'auj', iso === choisi && 'choisi', affiche('vacances') && vacancesDu(iso) && 'vac', feries.has(iso) && 'ferie'].filter(Boolean).join(' ');
-    const points = l.slice(0, 3).map((e) => pastille(e.couleur)).join('') + (l.length > 3 ? '<small>+</small>' : '');
+    // Ordinateur : la case est assez grande pour les titres (3 au plus) ; téléphone : des pastilles.
+    const points = Ecran.ordi()
+      ? l.slice(0, 3).map((e) => `<span class="agenda-mini" style="--agenda-c:${e.couleur || COULEUR_FOYER}">${esc(e.heure ? `${fmtHeure(e.heure)} ` : '')}${esc(e.titre)}</span>`).join('') + (l.length > 3 ? `<small>+${l.length - 3}</small>` : '')
+      : l.slice(0, 3).map((e) => pastille(e.couleur)).join('') + (l.length > 3 ? '<small>+</small>' : '');
     cases += `<button type="button" class="agenda-case ${cls}" data-act="agenda-choisir" data-date="${iso}" aria-pressed="${iso === choisi}" aria-label="${esc(fmtJourLong(d))}${l.length ? `, ${l.length} élément${l.length > 1 ? 's' : ''}` : ''}"><span>${d.getDate()}</span><span class="agenda-points">${points}</span></button>`;
   }
-  return `<section class="card agenda-carte agenda-mois"><div class="agenda-grille">${JOURS_COURT.map((j) => `<span class="agenda-entete-j">${j}</span>`).join('')}${cases}</div>
+  return `<div class="agenda-mois-bloc"><section class="card agenda-carte agenda-mois"><div class="agenda-grille">${JOURS_COURT.map((j) => `<span class="agenda-entete-j">${j}</span>`).join('')}${cases}</div>
     <p class="agenda-legende muted small"><span class="agenda-leg vac"></span> vacances scolaires · <span class="agenda-leg ferie"></span> jour férié</p></section>
-    ${bandeaux(choisi)}<section class="card agenda-carte"><button type="button" class="agenda-jour-titre" data-act="agenda-jour" data-date="${choisi}"><b>${esc(maj(fmtJourLong(dIso(choisi))))}</b>${ICON.next}</button>${listeJour(choisi, items)}</section>`;
+    ${bandeaux(choisi)}<section class="card agenda-carte"><button type="button" class="agenda-jour-titre" data-act="agenda-jour" data-date="${choisi}"><b>${esc(maj(fmtJourLong(dIso(choisi))))}</b>${ICON.next}</button>${listeJour(choisi, items)}</section></div>`;
 }
 function vuePersonnes(a, b) {
   const items = elementsAffiches(a, b);
@@ -574,7 +638,7 @@ function vuePersonnes(a, b) {
   });
   const tous = items.filter((e) => !(e.membres || []).length && e.type !== 'ferie' && e.type !== 'fete' && !(e.ev && (e.ev.responsable || e.ev.responsable_retour)));
   if (!vue.filtre && tous.length) blocs.push(`<section class="card agenda-carte agenda-personne"><h3>${pastille(COULEUR_FOYER)}Toute la famille</h3><ol class="agenda-liste">${tous.map((e) => ligne(e, { date: true })).join('')}</ol></section>`);
-  return blocs.join('') || '<div class="empty"><p>Ajoute les membres du foyer dans les réglages pour voir l\'agenda de chacun.</p></div>';
+  return blocs.length ? `<div class="agenda-personnes">${blocs.join('')}</div>` : '<div class="empty"><p>Ajoute les membres du foyer dans les réglages pour voir l\'agenda de chacun.</p></div>';
 }
 function rendu() {
   const [a, b] = periode();
@@ -582,7 +646,7 @@ function rendu() {
   const filtres = state.members.length > 1 ? `<div class="chips agenda-filtres" role="group" aria-label="Filtrer par membre">
     <button type="button" class="chip" data-act="agenda-filtre" data-id="" aria-pressed="${!vue.filtre}">Tout le monde</button>
     ${state.members.map((m) => `<button type="button" class="chip" data-act="agenda-filtre" data-id="${m.id}" aria-pressed="${vue.filtre === m.id}">${pastille(couleurMembre(m.id))}${esc(m.nom)}</button>`).join('')}</div>` : '';
-  const corps = vue.mode === 'jour' ? vueJour(a) : vue.mode === 'mois' ? vueMois(a, b) : vue.mode === 'personnes' ? vuePersonnes(a, b) : vueSemaine(a, b);
+  const corps = vue.mode === 'jour' ? vueJour(a) : vue.mode === 'mois' ? vueMois(a, b) : vue.mode === 'personnes' ? vuePersonnes(a, b) : Ecran.ordi() ? vueSemaineOrdi(a, b) : vueSemaine(a, b);
   return `<div class="agenda">
     <div class="agenda-modes" role="tablist" aria-label="Vue">${modes.map(([k, l]) => `<button type="button" role="tab" data-act="agenda-mode" data-mode="${k}" aria-selected="${vue.mode === k}">${l}</button>`).join('')}</div>
     <div class="agenda-nav">
@@ -688,10 +752,10 @@ async function supprimer(ev, portee, date) {
 }
 
 // Formulaire complet. ev = événement existant (ou valeurs préremplies sans id) ; occurrence = modifier cette fois seulement.
-function formulaire(ev = null, { occurrence = null } = {}) {
+function formulaire(ev = null, { occurrence = null, debut = null } = {}) {
   const base = ev || {};
   const b0 = base.debut ? bornes(base) : null;
-  const deb = occurrence ? occurrence.debut : b0 ? b0.debut : avecHeure(curseur(), isoDate(curseur()) === isoDate(new Date()) ? hm(new Date(Math.ceil(Date.now() / 1800e3) * 1800e3)) : '09:00');
+  const deb = occurrence ? occurrence.debut : b0 ? b0.debut : debut || avecHeure(curseur(), isoDate(curseur()) === isoDate(new Date()) ? hm(new Date(Math.ceil(Date.now() / 1800e3) * 1800e3)) : '09:00');
   const finD = occurrence ? occurrence.fin : base.debut ? (base.journee ? addDays(b0.debut, b0.jours) : new Date(b0.debut.getTime() + b0.duree)) : new Date(deb.getTime() + 3600e3);
   const journee = !!base.journee;
   const rec = occurrence ? null : base.recurrence || null;
@@ -884,6 +948,8 @@ Modules.register({
     'agenda-jour': (b) => { vue.curseur = dIso(b.dataset.date); vue.mode = 'jour'; store.set('agenda:vue', 'jour'); if (state.tab !== 'agenda') switchTab('agenda'); else render(); },
     'agenda-choisir': (b) => { vue.jour = b.dataset.date; render(); },
     'agenda-nouveau': () => formulaire(),
+    // Ordinateur : clic sur un créneau vide de la semaine → nouvel événement à ce jour et cette heure.
+    'agenda-creneau': (b) => formulaire(null, { debut: avecHeure(dIso(b.dataset.date), b.dataset.heure) }),
     'agenda-voir': (b) => voir(b.dataset.id, b.dataset.date),
     'agenda-reglages': () => reglages(),
   },
@@ -928,6 +994,6 @@ Modules.register({
       formulaire({ ...versLigne(p), id: undefined });
     },
   },
-  expose: { occurrences, prochaine, regleTexte, versRRule, depuisRRule, rappelsPeriode, idModif, rappelsPersonnes: (a, b) => rappelsPeriode(evenements, a, b), parseEvenement, versLigne, joursFeries, paques, feriesDepuisApi, vacancesDepuisApi,
+  expose: { dispositionJour, plageHeures, occurrences, prochaine, regleTexte, versRRule, depuisRRule, rappelsPeriode, idModif, rappelsPersonnes: (a, b) => rappelsPeriode(evenements, a, b), parseEvenement, versLigne, joursFeries, paques, feriesDepuisApi, vacancesDepuisApi,
     fetesFamille, anniversairesMembres, slotMembre, fmtHeure, fmtJourCourt, titrePeriode, periode, bornes },
 });

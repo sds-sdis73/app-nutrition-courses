@@ -44,7 +44,7 @@ function variablesTheme() {
 function placer() {
   if (!hote) return;
   const place = $('[data-poele-place]');
-  const barre = $('.tabbar');
+  const barre = Ecran.ordi() ? null : $('.tabbar');
   if (!place) return;
   const haut = Math.max(0, place.getBoundingClientRect().top);
   const bas = barre ? barre.getBoundingClientRect().height : 0;

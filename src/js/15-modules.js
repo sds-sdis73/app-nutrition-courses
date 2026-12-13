@@ -255,7 +255,15 @@ const Nav = {
   construire() {
     const nav = $('.tabbar');
     if (!nav) return;
-    nav.innerHTML = ONGLETS.map((o) => `<button data-act="tab" data-tab="${o.id}" aria-label="${o.libelle}">${o.icone}<span>${o.libelle}</span></button>`).join('');
+    // Sur téléphone : la barre du bas (boutons d'onglet seuls). Sur ordinateur (CSS 80-ordinateur), la même barre devient
+    // la colonne de gauche : marque, onglets avec leurs sous-écrans (.nav-sous, remplie par Nav.marquer), Ajouter et Réglages.
+    nav.innerHTML = `<div class="nav-marque nav-ordi" aria-hidden="true"><img class="nav-logo" src="icon-192.png" alt="">${esc(APP_NAME)}</div>
+      ${ONGLETS.map((o, i) => `<button data-act="tab" data-tab="${o.id}" aria-label="${o.libelle}" title="${o.libelle} (touche ${i + 1})">${o.icone}<span>${o.libelle}</span><kbd class="nav-ordi">${i + 1}</kbd></button>
+      <div class="nav-sous nav-ordi" data-sous="${o.id}"></div>`).join('')}
+      <div class="nav-pied nav-ordi">
+        <button class="nav-ajout" data-act="ajout-rapide" title="Ajouter (touche N)">${ICON.plus}<span>Ajouter</span><kbd>N</kbd></button>
+        <button class="nav-reglages" data-act="settings">${Modules.get('reglages')?.icone || ''}<span>Réglages</span></button>
+      </div>`;
   },
   onglet(vue) { return Modules.get(vue)?.onglet || null; },
   // Résout une cible (onglet ou écran) vers l'écran à afficher.
@@ -269,7 +277,28 @@ const Nav = {
     }
     return cible === ECRAN_OUVERTURE ? 'plus' : this.resoudre(ECRAN_OUVERTURE);
   },
-  marquer(onglet) { $$('.tabbar button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === onglet ? 'page' : 'false')); },
+  marquer(onglet, m = null) {
+    $$('.tabbar button[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === onglet ? 'page' : 'false'));
+    // Sous-écrans de l'onglet courant, sous son bouton (colonne de gauche sur ordinateur ; masqués sur téléphone).
+    $$('.tabbar .nav-sous').forEach((n) => {
+      if (n.dataset.sous !== onglet || !m) { n.innerHTML = ''; return; }
+      n.innerHTML = this.sousEcrans(onglet).map((v) => `<button data-act="${v.act}" data-tab="${v.id}" data-id="${v.id}" aria-current="${v.ids.includes(m.id) ? 'page' : 'false'}">${esc(v.libelle)}</button>`).join('');
+    });
+  },
+  // Sous-écrans listés dans la colonne de gauche : les segments de l'onglet (deux écrans en duo n'en font qu'un), ou le menu « Plus ».
+  sousEcrans(onglet) {
+    if (onglet === 'plus') return Modules.vues('plus').map((v) => ({ id: v.id, ids: [v.id], libelle: v.segment, act: 'plus-ouvrir' }));
+    const vues = Modules.vues(onglet);
+    if (vues.length < 2) return [];
+    const out = [];
+    for (const v of vues) {
+      const d = Ecran.duo(v.id);
+      if (d && out.some((x) => x.ids.includes(v.id))) continue;
+      const ids = d ? d.slice(0, 2).filter((id) => vues.some((x) => x.id === id)) : [v.id];
+      out.push({ id: v.id, ids, libelle: d && ids.length > 1 ? d[2] : v.segment, act: 'tab' });
+    }
+    return out.length > 1 ? out : [];
+  },
   // Barre de segments de l'onglet courant (ou retour vers « Plus »).
   segments(m) {
     if (m.onglet === 'plus') return m.id === 'plus' ? '' : `<button class="btn small plus-retour" data-act="tab" data-tab="plus">${ICON.back} Plus</button>`;

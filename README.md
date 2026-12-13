@@ -4,11 +4,13 @@ Application web mobile « Tribu » (icône : porte-manteau avec trois manteaux e
 
 Navigation en 5 onglets : **Accueil** (résumé : poêle, électricité d'hier, repas du jour, tâches à faire ; module `accueil`) · **Poêle** (l'appli du poêle à granulés Edilkamin, hébergée avec son relais sur Netlify et affichée dans un cadre : module `poele-edilkamin`) · **Cuisine** (Repas : planning Monsieur Cuisine ; Courses : liste, ajouts, Courses U, L'Eau Vive, paniers drive) · **Famille** (agenda, tâches et listes, envies) · **Plus** (Forme, Énergie (consommation Linky), réglages, univers, notifications, Monsieur Cuisine, sécurité, sauvegarde).
 
+Sur **ordinateur** (fenêtre d'au moins 1024 px avec souris ou pavé tactile ; une tablette au doigt garde la version téléphone), la même appli change de mise en page : colonne de navigation à gauche avec les sous-écrans, saisies dans un panneau à droite, Accueil en grille avec « Les prochains jours » (événements et toutes les tâches), Repas et Courses côte à côte, agenda de la semaine avec les heures, tâches, listes et envies en colonnes, Poêle au centre en largeur de téléphone. Clavier : 1 à 5 pour les onglets, N pour Ajouter, Échap pour fermer, Ctrl (ou Cmd) + Entrée pour enregistrer. Détection dans `src/js/16-ecran.js`, styles dans `src/css/90-ordinateur.css`.
+
 En ligne : https://sds-sdis73.github.io/app-nutrition-courses/
 
 ## Contenu
 
-- `src/` : les sources de l'application, découpées par domaine : `gabarit.html`, `css/*.css`, `js/NN-*.js` (le cœur, dans l'ordre d'exécution), `js/modules/<id>.js` et `css/modules/<id>.css` (un fichier par module, voir `src/js/modules/LISEZMOI.md`), `actifs/icone.svg`
+- `src/` : les sources de l'application, découpées par domaine : `gabarit.html`, `css/*.css` (les `css/9x-*.css` sont assemblés après les modules), `js/NN-*.js` (le cœur, dans l'ordre d'exécution), `js/modules/<id>.js` et `css/modules/<id>.css` (un fichier par module, voir `src/js/modules/LISEZMOI.md`), `actifs/icone.svg`
 - `index.html` : l'application assemblée (HTML, CSS et JavaScript en un fichier), **produite par `npm run build`** (`tools/assemble.js`) : ne pas la modifier à la main
 - `forme-data.js` : bibliothèque d'exercices du module Forme (gros contenu gardé à part)
 - `tools/icones.js` : génération des icônes PNG depuis `src/actifs/icone.svg`

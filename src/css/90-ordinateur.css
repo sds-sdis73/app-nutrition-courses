@@ -1,0 +1,248 @@
+/* ==========================================================================
+   Ordinateur : mise en page grand écran (classe « ordi » sur <html>, posée par src/js/16-ecran.js
+   quand la fenêtre fait au moins 1024 px avec une souris ou un pavé tactile).
+   Assemblé après les modules (préfixe 90-) : ces règles passent devant celles des univers.
+   Principes : colonne de navigation à gauche (les onglets et leurs sous-écrans), contenu large pour les
+   écrans de travail (Accueil, Cuisine, Agenda, Tâches), plus étroit pour les écrans de lecture,
+   saisies dans un panneau à droite, raccourcis clavier affichés.
+   ========================================================================== */
+.nav-ordi { display: none; }
+
+:root.ordi { --lat: 252px; }
+:root.ordi body { --largeur: 980px; }
+:root.ordi body[data-ecran="accueil"], :root.ordi body[data-ecran="duo"], :root.ordi body[data-ecran="planning"],
+:root.ordi body[data-ecran="courses"], :root.ordi body[data-ecran="agenda"], :root.ordi body[data-ecran="taches"] { --largeur: 1640px; }
+:root.ordi body:not(.logged-out) { padding-left: var(--lat); }
+
+/* ---------- Colonne de gauche (la barre d'onglets du téléphone, redisposée) ---------- */
+:root.ordi .nav-ordi { display: revert; }
+:root.ordi .tabbar {
+  top: 0; bottom: 0; left: 0; right: auto; width: var(--lat); height: auto; padding: 22px 14px 16px;
+  display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: thin;
+  background: var(--bg); border-top: 0; border-right: 1px solid var(--border);
+}
+:root.ordi .tabbar .nav-marque { display: flex; align-items: center; gap: 10px; padding: 0 10px 20px; font-family: var(--display); font-size: 26px; line-height: 1; color: var(--ink); }
+:root.ordi .nav-logo { width: 36px; height: 36px; border-radius: 10px; flex: none; }
+:root.ordi .tabbar button[data-tab]:not(.nav-sous button) {
+  flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; width: 100%; min-height: 44px; padding: 10px 12px;
+  border-radius: 12px; font: inherit; font-size: 15px; font-weight: 500; line-height: 1.2; color: var(--muted); text-align: left;
+}
+:root.ordi .tabbar button[data-tab] span { display: block; }
+:root.ordi .tabbar button[data-tab] svg { width: 20px; height: 20px; padding: 0; background: none; color: inherit; transform: none; border-radius: 0; }
+:root.ordi .tabbar button[data-tab]:hover { background: var(--surface-2); color: var(--ink); }
+:root.ordi .tabbar button[data-tab][aria-current="page"]:not(.nav-sous button) { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+:root.ordi .tabbar button[data-tab][aria-current="page"] svg { background: none; color: inherit; box-shadow: none; }
+:root.ordi .tabbar kbd { margin-left: auto; font: 500 12px var(--u-texte, system-ui); opacity: .55; }
+:root.ordi .tabbar .nav-sous { display: grid; margin: 4px 0 8px 31px; border-left: 2px solid var(--border); }
+:root.ordi .tabbar .nav-sous:empty { display: none; }
+:root.ordi .tabbar .nav-sous button {
+  display: block; min-height: 34px; margin-left: -2px; padding: 6px 12px; border: 0; border-left: 2px solid transparent; border-radius: 0 8px 8px 0;
+  background: none; color: var(--muted); font: inherit; font-size: 14.5px; font-weight: 400; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+:root.ordi .tabbar .nav-sous button:hover { color: var(--ink); background: var(--surface-2); }
+:root.ordi .tabbar .nav-sous button[aria-current="page"] { color: var(--primary-strong); font-weight: 600; border-left-color: var(--primary); background: none; }
+:root.ordi .tabbar .nav-pied { display: grid; gap: 4px; margin-top: auto; padding-top: 16px; }
+:root.ordi .tabbar .nav-ajout, :root.ordi .tabbar .nav-reglages {
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 46px; padding: 10px 14px;
+  border: 0; border-radius: 14px; font: inherit; font-size: 15px; line-height: 1.2; cursor: pointer;
+}
+:root.ordi .tabbar .nav-pied span { display: inline; }
+:root.ordi .tabbar .nav-ajout { justify-content: center; background: var(--primary); color: var(--on-primary); font-weight: 600; }
+:root.ordi .tabbar .nav-ajout:hover { background: var(--primary-strong); }
+:root.ordi .tabbar .nav-ajout kbd { margin-left: 2px; font: 500 12px var(--u-texte, system-ui); opacity: .7; }
+:root.ordi .tabbar .nav-reglages { background: none; color: var(--muted); font-weight: 500; }
+:root.ordi .tabbar .nav-reglages:hover { background: var(--surface-2); color: var(--ink); }
+:root.ordi .tabbar .nav-ajout svg, :root.ordi .tabbar .nav-reglages svg { width: 20px; height: 20px; }
+
+/* ---------- Titre et contenu ---------- */
+:root.ordi .topbar { position: static; max-width: var(--largeur); margin: 0 auto; padding: 30px 48px 14px; background: none; }
+:root.ordi .topbar h1 { font-size: 34px; line-height: 1.1; }
+:root.ordi .topbar .icon-btn { display: none; }
+:root.ordi body[data-ecran="accueil"] .topbar { display: none; }
+:root.ordi main { max-width: var(--largeur); margin: 0 auto; padding: 4px 48px 56px; }
+:root.ordi .segbar, :root.ordi .plus-retour { display: none; }
+:root.ordi .toast { left: calc(50% + var(--lat) / 2); bottom: 28px; }
+:root.ordi .btn, :root.ordi .chip, :root.ordi .icon-btn { cursor: pointer; }
+:root.ordi :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- Saisies : panneau à droite (au lieu de la feuille qui monte du bas) ---------- */
+:root.ordi .sheet-backdrop { background: rgba(38, 48, 43, .16); }
+:root.ordi .sheet {
+  top: 0; bottom: 0; left: auto; right: 0; width: min(500px, calc(100vw - var(--lat))); max-width: none; height: 100%; max-height: none; margin: 0;
+  border-radius: 22px 0 0 22px; border-top: 0; padding: 26px 30px 30px; transform: translateX(100%);
+}
+:root.ordi .sheet.full { width: min(780px, calc(100vw - var(--lat) - 64px)); height: 100%; max-height: none; border-radius: 22px 0 0 22px; padding-top: 26px; }
+:root.ordi .sheet-wrap.open .sheet { transform: none; }
+:root.ordi .sheet-grip { display: none; }
+:root.ordi .sheet-head { margin-bottom: 18px; }
+:root.ordi .sheet-head h2 { font-size: 24px; }
+
+/* ---------- Écrans côte à côte (Cuisine : Repas à gauche, Courses à droite) ---------- */
+.duo-titre { display: none; }
+:root.ordi .duo { display: grid; grid-template-columns: minmax(0, 7fr) minmax(360px, 5fr); gap: 28px; align-items: start; }
+:root.ordi .duo-titre { display: block; margin: 0 0 14px; font-size: 22px; }
+:root.ordi .duo-droite { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; scrollbar-width: thin; padding-right: 4px; }
+:root.ordi .duo-droite .cmc-liaison, :root.ordi .duo .cmc-reglages { display: none; }
+
+/* ---------- Poêle : l'appli du poêle (pensée pour téléphone) au centre, en largeur de téléphone ---------- */
+:root.ordi .poele-hote { left: var(--lat); padding: 0 0 24px; }
+:root.ordi .poele-cadre { flex: 1; width: min(480px, 100%); margin: 0 auto; border-radius: 22px; background: var(--surface); }
+
+/* ---------- Menu « Plus » : les entrées en grille ---------- */
+:root.ordi .plus-liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; padding: 8px; }
+:root.ordi .plus-ligne + .plus-ligne { border-top: 0; border-radius: 12px; }
+:root.ordi .plus-ligne { border-radius: 12px; cursor: pointer; }
+:root.ordi .plus-ligne:hover { background: var(--surface-2); }
+:root.ordi .plus-check { grid-column: 1 / -1; }
+
+/* ---------- Agenda ---------- */
+/* Barre d'outils sur une ligne : vues, période, nouvel événement ; les filtres par personne dessous. */
+:root.ordi .agenda { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px 20px; align-items: center; }
+:root.ordi .agenda > * { grid-column: 1 / -1; margin-top: 0; }
+:root.ordi .agenda > .agenda-modes { grid-column: 1; grid-row: 1; width: 420px; }
+:root.ordi .agenda > .agenda-nav { grid-column: 2; grid-row: 1; justify-content: flex-start; gap: 6px; }
+:root.ordi .agenda > .agenda-ajouter { grid-column: 3; grid-row: 1; width: auto; padding-inline: 20px; }
+:root.ordi .agenda-nav .agenda-periode { flex: none; min-width: 200px; white-space: nowrap; }
+:root.ordi .agenda-modes button { cursor: pointer; font-size: 14px; }
+:root.ordi .agenda-periode { font-size: 20px; }
+:root.ordi .agenda-filtres { padding-bottom: 0; }
+/* Semaine : grille des heures. */
+:root.ordi .ags { padding: 0; overflow: hidden; }
+:root.ordi .ags-ligne { display: grid; grid-template-columns: 58px repeat(7, minmax(0, 1fr)); }
+:root.ordi .ags-tete { border-bottom: 1px solid var(--border); }
+:root.ordi .ags-jour { display: flex; align-items: baseline; gap: 6px; padding: 12px 10px 10px; border: 0; border-left: 1px solid var(--border); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+:root.ordi .ags-jour:hover { background: var(--surface-2); }
+:root.ordi .ags-jour small { font-size: 14px; color: var(--muted); }
+:root.ordi .ags-jour b { font-family: var(--display); font-weight: 400; font-size: 22px; line-height: 1; }
+:root.ordi .ags-jour.auj b { background: var(--primary); color: var(--on-primary); border-radius: 999px; padding: 3px 8px 4px; font-size: 19px; }
+:root.ordi .ags-jour.auj small { color: var(--primary-strong); font-weight: 600; }
+:root.ordi .ags-jour.vac { background: var(--mango-soft); }
+:root.ordi .ags-journee { border-bottom: 1px solid var(--border); }
+:root.ordi .ags-lib { padding: 8px 6px; font-size: 12px; color: var(--muted); text-align: right; }
+:root.ordi .ags-cellule { display: grid; gap: 3px; align-content: start; min-height: 34px; padding: 5px 4px; border-left: 1px solid var(--border); }
+:root.ordi .ags-cellule.auj, :root.ordi .ags-col.auj { background-color: color-mix(in srgb, var(--primary-soft) 35%, var(--surface)); }
+:root.ordi .ags-puce {
+  display: block; width: 100%; min-width: 0; padding: 3px 8px; border: 0; border-radius: 7px; text-align: left; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--agenda-c, var(--muted)) 16%, var(--surface)); color: var(--ink);
+}
+:root.ordi .ags-puce svg, :root.ordi .ags-ev b svg { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
+:root.ordi .ags-puce.t-ferie, :root.ordi .ags-puce.t-fete { background: var(--surface-2); color: var(--muted); }
+:root.ordi .ags-corps { position: relative; overflow: hidden; }
+:root.ordi .ags-heures { position: relative; }
+:root.ordi .ags-heures span { position: absolute; right: 8px; transform: translateY(-1px); font-size: 12px; color: var(--muted); }
+:root.ordi .ags-col { position: relative; border-left: 1px solid var(--border);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 calc(var(--ags-h) - 1px), var(--border) calc(var(--ags-h) - 1px) var(--ags-h)); }
+:root.ordi .ags-creneau { display: block; width: 100%; height: var(--ags-h); border: 0; background: none; cursor: copy; padding: 0; }
+:root.ordi .ags-creneau:hover { background: color-mix(in srgb, var(--primary-soft) 60%, transparent); }
+:root.ordi .ags-ev {
+  position: absolute; z-index: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow: hidden; padding: 4px 7px;
+  border: 0; border-left: 3px solid var(--agenda-c, var(--muted)); border-radius: 8px; text-align: left; cursor: pointer; font: inherit;
+  background: color-mix(in srgb, var(--agenda-c, var(--muted)) 15%, var(--surface)); color: var(--ink);
+}
+:root.ordi .ags-ev:hover { background: color-mix(in srgb, var(--agenda-c, var(--muted)) 25%, var(--surface)); z-index: 2; }
+:root.ordi .ags-ev b { font-size: 13px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; }
+:root.ordi .ags-ev span { font-size: 12px; line-height: 1.25; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+:root.ordi .ags-ev.externe { border-left-style: dashed; }
+:root.ordi .ags-ev.court { flex-direction: row; align-items: center; padding-block: 1px; }
+:root.ordi .ags-ev.court b { white-space: nowrap; }
+:root.ordi .ags-maintenant { position: absolute; left: 0; right: 0; z-index: 3; height: 2px; background: var(--danger); pointer-events: none; }
+:root.ordi .ags-maintenant::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+/* Mois : grille à gauche (titres dans les cases), journée choisie à droite. */
+:root.ordi .agenda-mois-bloc { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
+:root.ordi .agenda-mois-bloc > * + * { margin-top: 0; }
+:root.ordi .agenda-mois-bloc > .agenda-mois { grid-row: span 3; padding: 14px; }
+:root.ordi .agenda-mois .agenda-grille { gap: 4px; }
+:root.ordi .agenda-mois .agenda-entete-j { font-size: 13px; padding-bottom: 6px; }
+:root.ordi .agenda-case { aspect-ratio: auto; min-height: 104px; align-items: stretch; justify-content: flex-start; gap: 3px; padding: 6px; border-color: var(--border); cursor: pointer; }
+:root.ordi .agenda-case > span:first-child { align-self: flex-start; padding: 0 6px; }
+:root.ordi .agenda-case .agenda-points { flex-direction: column; align-items: stretch; gap: 2px; }
+:root.ordi .agenda-mini { display: block; padding: 1px 6px; border-radius: 5px; font-size: 12px; font-weight: 500; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--agenda-c, var(--muted)) 15%, var(--surface)); color: var(--ink); }
+:root.ordi .agenda-case .agenda-points small { font-size: 12px; text-align: left; padding-left: 6px; }
+/* Personnes : une colonne par personne. */
+:root.ordi .agenda-personnes { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+:root.ordi .agenda-personnes > * + * { margin-top: 0; }
+:root.ordi .agenda-item { cursor: pointer; }
+:root.ordi .agenda-item:hover { background: var(--surface-2); }
+
+/* ---------- Tâches, listes et envies : trois colonnes (deux sur un écran de portable) ---------- */
+:root.ordi .taches-ordi { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+:root.ordi .taches-col { min-width: 0; }
+:root.ordi .taches-col-titre { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 22px; }
+:root.ordi .taches-col .taches-chips { flex-wrap: wrap; overflow: visible; }
+@media (max-width: 1439px) {
+  :root.ordi .taches-ordi { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  :root.ordi .taches-col-taches { grid-row: span 2; }
+}
+
+/* ---------- Accueil : trois résumés sur une ligne, puis la semaine qui vient avec toutes les tâches ---------- */
+:root.ordi .acc-ordi { gap: 18px; }
+:root.ordi .acc-ordi .acc-salut { padding: 22px 2px 4px; }
+:root.ordi .acc-ordi .acc-salut h1 { font-size: 40px; }
+:root.ordi .acc-haut { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+:root.ordi .acc-ordi .acc-carte { padding: 20px 22px 22px; align-content: start; }
+:root.ordi .acc-tete { cursor: pointer; }
+:root.ordi .acc-tete:hover h2 { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+:root.ordi .acc-pj-entete { display: flex; align-items: center; gap: 8px; }
+:root.ordi .acc-pj-entete .acc-tete { flex: 1; width: auto; }
+:root.ordi .acc-pj-corps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+:root.ordi .acc-pj-semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-radius: 14px; overflow: hidden; }
+:root.ordi .acc-pj-jour { min-width: 0; padding: 0 8px 10px; border-left: 1px solid var(--border); }
+:root.ordi .acc-pj-jour:first-child { border-left: 0; padding-left: 0; }
+:root.ordi .acc-pj-tete { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 6px 4px 10px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+:root.ordi .acc-pj-tete b { font-weight: 600; font-size: 14.5px; }
+:root.ordi .acc-pj-tete small { color: var(--muted); }
+:root.ordi .acc-pj-jour.auj .acc-pj-tete b { color: var(--primary-strong); }
+:root.ordi .acc-pj-tete:hover b { text-decoration: underline; text-underline-offset: 3px; }
+:root.ordi .acc-pj ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+:root.ordi .acc-pj li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+:root.ordi .acc-pj .acc-coche { width: 20px; height: 20px; border-radius: 6px; margin-top: 2px; }
+:root.ordi .acc-pj-l { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+:root.ordi .acc-pj-l > span { font-size: 14px; line-height: 1.3; overflow-wrap: break-word; hyphens: auto; }
+:root.ordi .acc-pj-l small { font-size: 12.5px; line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+:root.ordi .acc-pj-l:hover > span { text-decoration: underline; text-underline-offset: 2px; }
+:root.ordi .acc-pj-ev .acc-pj-l { padding: 4px 8px; border-radius: 8px; border-left: 3px solid var(--agenda-c, var(--muted));
+  background: color-mix(in srgb, var(--agenda-c, var(--muted)) 13%, var(--surface)); }
+:root.ordi .acc-pj li.fait .acc-pj-l > span { text-decoration: line-through; color: var(--muted); }
+:root.ordi .acc-pj-rien { margin: 0; font-size: 13px; color: var(--muted); }
+:root.ordi .acc-pj-cote { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 28px; padding: 14px 16px; border-radius: 16px; background: var(--bg); }
+:root.ordi .acc-pj-groupe h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-family: var(--u-texte, inherit); font-size: 14px; font-weight: 600; }
+:root.ordi .acc-pj-groupe h3 span { font-weight: 500; font-size: 12px; color: var(--muted); }
+:root.ordi .acc-pj-groupe.retard h3 { color: var(--danger); }
+/* Grand écran (27 pouces) : en retard, plus tard et sans date à droite de la semaine. */
+@media (min-width: 1800px) {
+  :root.ordi .acc-pj-corps { grid-template-columns: minmax(0, 1fr) 320px; }
+  :root.ordi .acc-pj-cote { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Puces : sur ordinateur elles passent à la ligne au lieu de défiler ---------- */
+:root.ordi .chips { flex-wrap: wrap; overflow: visible; }
+:root.ordi .taches-chips { margin: 0; padding-inline: 0; }
+
+/* ---------- Cuisine : la semaine des repas en grille de jours ---------- */
+:root.ordi .cmc-semaine { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; align-items: stretch; }
+:root.ordi .cmc-jour + .cmc-jour { margin-top: 0; }
+:root.ordi .cmc-jour { min-height: 96px; }
+:root.ordi .cmc-repas, :root.ordi .cmc-art, :root.ordi .cmc-cocher { cursor: pointer; }
+:root.ordi .cmc-repas:hover .cmc-repas-titre { text-decoration: underline; text-underline-offset: 2px; }
+:root.ordi .duo-gauche .week-nav { justify-content: flex-start; gap: 12px; }
+
+/* ---------- Petit écran de portable ou fenêtre réduite (1024 à 1279 px) ---------- */
+@media (max-width: 1279px) {
+  :root.ordi { --lat: 220px; }
+  :root.ordi .topbar { padding-inline: 32px; }
+  :root.ordi main { padding-inline: 32px; }
+  :root.ordi .agenda > .agenda-nav { grid-column: 2 / -1; }
+  :root.ordi .agenda > .agenda-filtres { grid-column: 1 / 3; grid-row: 2; }
+  :root.ordi .agenda > .agenda-ajouter { grid-row: 2; }
+  :root.ordi .agenda > .agenda-modes { width: 380px; }
+  :root.ordi .acc-haut { gap: 14px; }
+}
+
+/* ---------- Confirmations : petite fenêtre au centre (pas un panneau) ---------- */
+:root.ordi .sheet.confirmation {
+  top: 50%; bottom: auto; left: calc(50% + var(--lat) / 2); right: auto; width: min(440px, calc(100vw - var(--lat) - 48px)); height: auto;
+  border-radius: 22px; padding: 26px 28px 24px; transform: translate(-50%, -46%); opacity: 0; transition: transform .2s ease, opacity .2s ease;
+}
+:root.ordi .sheet-wrap.open .sheet.confirmation { transform: translate(-50%, -50%); opacity: 1; }

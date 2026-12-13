@@ -3,8 +3,9 @@
    ASSEMBLEUR : reconstruit index.html à partir de src/ (sans dépendance).
 
    Ordre d'assemblage :
-     - styles  : src/css/*.css (ordre alphabétique, d'où les préfixes numériques),
-                 puis src/css/modules/*.css ;
+     - styles  : src/css/00-*.css … 89-*.css (ordre alphabétique, d'où les préfixes numériques),
+                 puis src/css/modules/*.css, puis src/css/90-*.css … 99-*.css (couches finales,
+                 comme la mise en page ordinateur, qui doivent passer après les modules) ;
      - script  : src/js/00-*.js … 89-*.js (le cœur), puis src/js/modules/*.js
                  (un fichier par module, ordre alphabétique, chacun enveloppé dans
                  sa propre fonction pour que ses noms restent privés), puis
@@ -34,9 +35,10 @@ function envelopper(nom, code) {
 }
 
 function styles() {
-  const coeur = fichiers(path.join(SRC, 'css'), '.css').map((f) => avecFin(lire(path.join(SRC, 'css', f))));
+  const tous = fichiers(path.join(SRC, 'css'), '.css');
+  const coeur = (liste) => liste.map((f) => avecFin(lire(path.join(SRC, 'css', f))));
   const mods = fichiers(path.join(SRC, 'css', 'modules'), '.css').map((f) => `/* ==== module ${f.replace(/\.css$/, '')} ==== */\n${avecFin(lire(path.join(SRC, 'css', 'modules', f)))}`);
-  return [...coeur, ...mods].join('');
+  return [...coeur(tous.filter((f) => !/^9\d-/.test(f))), ...mods, ...coeur(tous.filter((f) => /^9\d-/.test(f)))].join('');
 }
 
 function script() {
