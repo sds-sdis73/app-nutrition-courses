@@ -182,7 +182,7 @@
 :root.ordi .acc-ordi { gap: 18px; }
 :root.ordi .acc-ordi .acc-salut { padding: 22px 2px 4px; }
 :root.ordi .acc-ordi .acc-salut h1 { font-size: 40px; }
-:root.ordi .acc-haut { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+:root.ordi .acc-haut { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; align-items: stretch; }
 :root.ordi .acc-ordi .acc-carte { padding: 20px 22px 22px; align-content: start; }
 :root.ordi .acc-tete { cursor: pointer; }
 :root.ordi .acc-tete:hover h2 { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }

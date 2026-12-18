@@ -6,6 +6,7 @@
 //  2. Énergie : la consommation d'hier (tuile du module energie, rangé dans Plus ; la carte ouvre le détail).
 //  3. Repas du jour : le planning Monsieur Cuisine du jour (ou du prochain jour prévu).
 //  4. Tâches à faire : en retard et du jour, cochables d'ici.
+//  5. Météo : la station du foyer (carte fournie par le module meteo, rangé dans Plus ; se met à jour seule).
 // Le code de la maison n'est demandé qu'ici, une fois par appareil, et gardé sur l'appareil (module poele-edilkamin).
 
 const PHASES_POELE = { 0: 'Éteint', 1: 'Allumage', 2: 'En chauffe', 3: 'Extinction', 4: 'Refroidissement', 5: 'Nettoyage final' };
@@ -144,6 +145,11 @@ function carteEnergie() {
     <div class="acc-gros">${esc(r.valeur)}</div>${r.detail ? `<p class="small muted">${esc(r.detail)}</p>` : ''}</section>`;
 }
 
+// Carte Météo : fournie par le module meteo (qui la redessine seul quand un relevé arrive).
+function carteMeteo() {
+  try { return Modules.get('meteo')?.expose?.carteAccueil?.() || ''; } catch (e) { console.warn('carte météo', e); return ''; }
+}
+
 function carteRepas() {
   const C = Modules.get('cuisine-mc')?.expose;
   const tete = entete(ICON.chef, 'Repas du jour', 'planning');
@@ -250,10 +256,10 @@ function rendu() {
   const jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const salutation = `<header class="acc-salut"><h1>${salut}${nom ? ` ${esc(nom)}` : ''}</h1><p class="muted">${esc(jour.charAt(0).toUpperCase() + jour.slice(1))}</p></header>`;
   // Ordinateur : Poêle, Énergie et Repas sur une ligne ; dessous, la semaine qui vient avec toutes les tâches.
-  if (Ecran.ordi()) return `<div class="acc acc-ordi">${salutation}<div class="acc-haut">${cartePoele()}${carteEnergie()}${carteRepasOrdi()}</div>${carteProchainsJours()}</div>`;
+  if (Ecran.ordi()) return `<div class="acc acc-ordi">${salutation}<div class="acc-haut">${cartePoele()}${carteMeteo()}${carteEnergie()}${carteRepasOrdi()}</div>${carteProchainsJours()}</div>`;
   return `<div class="acc">
     ${salutation}
-    ${cartePoele()}${carteEnergie()}${carteRepas()}${carteTaches()}
+    ${cartePoele()}${carteMeteo()}${carteEnergie()}${carteRepas()}${carteTaches()}
   </div>`;
 }
 
