@@ -1,0 +1,84 @@
+/* Module « Météo » : station du foyer, prévisions, historique. */
+.mt { display: grid; gap: 12px; }
+.mt-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.mt-carte { padding: 14px; display: grid; gap: 8px; min-width: 0; }
+.mt-carte p { margin: 0; }
+.mt-titre { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 6px; }
+.mt-titre svg { width: 18px; height: 18px; color: var(--primary-strong); }
+.mt-etapes { padding-left: 18px; margin: 0; display: grid; gap: 4px; }
+.mt-erreur { color: var(--danger, #c0392b); }
+.mt-gros { font-family: var(--display); font-size: 56px; line-height: 1; }
+.mt-gros small, .mt-val small { font-size: 18px; color: var(--muted); font-family: inherit; }
+.mt-m-haut { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mt-m-haut .small { margin-top: 6px; }
+.mt-m-temps { display: grid; justify-items: center; gap: 4px; text-align: center; color: var(--ink); max-width: 40%; }
+.mt-m-temps svg { width: 52px; height: 52px; stroke-width: 1.6; color: var(--d-meteo-acc, var(--primary)); }
+.mt-pied { margin-top: 2px; }
+
+.mt-tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mt-tuile { padding: 12px 14px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+.mt-tuile h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.mt-tuile h3 svg { width: 16px; height: 16px; color: var(--primary); }
+.mt-tuile p { margin: 0; }
+.mt-val { font-family: var(--display); font-size: 30px; line-height: 1.1; }
+.mt-rose { display: inline-flex; width: 18px; height: 18px; border-radius: 50%; background: var(--primary-soft); align-items: center; justify-content: center; }
+.mt-fleche { width: 14px; height: 14px; color: var(--primary-strong); transition: transform .3s; }
+.mt-t-int { background: var(--d-poele, var(--surface)); color: var(--d-poele-ink, var(--text)); }
+.mt-t-int h3 svg { color: var(--d-poele-acc, var(--primary)); }
+
+.mt-heures { display: grid; grid-auto-flow: column; grid-auto-columns: 54px; gap: 4px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.mt-heure { display: grid; justify-items: center; gap: 4px; padding: 6px 0; border-radius: 12px; }
+.mt-heure:first-child { background: var(--primary-soft); }
+.mt-heure svg { width: 24px; height: 24px; color: var(--ink); stroke-width: 1.7; }
+.mt-pp { color: #2f6f9f; min-height: 1.2em; }
+.mt-jours { display: grid; }
+.mt-jour { display: grid; grid-template-columns: 88px 24px minmax(0, 1fr) auto auto; column-gap: 6px; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.mt-jour:last-child { border-bottom: 0; }
+.mt-jour svg { width: 24px; height: 24px; stroke-width: 1.7; }
+.mt-jour-temps { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-jour-mm { color: #2f6f9f; white-space: nowrap; text-align: right; }
+.mt-tuile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.mt-jour-t { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.mt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mt-graph-cadre { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: stretch; margin-top: 4px; }
+.mt-graph-y { display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-variant-numeric: tabular-nums; }
+.mt-graph { width: 100%; height: 150px; display: block; overflow: visible; }
+.mt-grille { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.mt-zero { stroke: #7fa7c9; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.mt-ligne { fill: none; stroke: var(--primary); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.mt-ligne.secondaire { stroke: var(--d-poele-acc, #B8431C); stroke-width: 1.6; opacity: .8; }
+.mt-ligne.bas { stroke: #4f86b5; stroke-width: 1.6; }
+.mt-ligne.haut { stroke: var(--d-poele-acc, #B8431C); stroke-width: 1.6; }
+.mt-bande { fill: var(--primary); opacity: .12; }
+.mt-barre { fill: #4f86b5; opacity: .8; }
+.mt-axe { display: flex; justify-content: space-between; padding-left: 34px; }
+.mt-legende { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.mt-legende i { width: 14px; height: 3px; border-radius: 2px; background: var(--primary); display: inline-block; }
+.mt-legende.secondaire i { background: var(--d-poele-acc, #B8431C); }
+.mt-vide { padding: 30px 0; text-align: center; }
+.mt-reglages .row { gap: 8px; align-items: flex-end; }
+
+/* Carte de l'Accueil */
+.acc-d-meteo { background: var(--d-meteo, var(--surface)); }
+.mt-acc { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.mt-acc-cote { display: grid; gap: 4px; }
+.mt-acc-temps { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.mt-acc-temps svg { width: 26px; height: 26px; color: var(--d-meteo-acc, var(--primary)); stroke-width: 1.7; }
+.acc-d-meteo p svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; color: var(--primary); }
+
+/* Univers « ferme » : ciel de Savoie, sans contours ni ombres. */
+:root[data-univers="ferme"] { --d-meteo: #DCE6EE; --d-meteo-acc: #2F5F86; }
+:root[data-univers="ferme"] .mt-maintenant { background: var(--d-meteo); }
+:root[data-univers="ferme"] .mt-gros { font-weight: 400; font-size: 64px; letter-spacing: -.01em; }
+:root[data-univers="ferme"] .mt-val { font-weight: 400; }
+:root[data-univers="ferme"] .mt-carte { padding: 16px 18px; }
+:root[data-univers="ferme"] .mt-titre { font-family: var(--display); font-weight: 400; font-size: 19px; }
+
+/* Ordinateur : deux colonnes (maintenant + mesures | prévisions), historique et réglages sur toute la largeur. */
+:root.ordi .mt { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+:root.ordi .mt-col { gap: 18px; }
+:root.ordi .mt-tuiles { gap: 18px; }
+:root.ordi .mt-histo, :root.ordi .mt-reglages { grid-column: 1 / -1; }
+:root.ordi .mt-graph { height: 240px; }
+:root.ordi .mt-heures { grid-auto-columns: minmax(54px, 1fr); }
