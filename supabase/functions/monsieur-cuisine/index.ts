@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.4";
 import forge from "npm:node-forge@1.3.1";
+import { ENVOI_BLOQUE_MIN, PAR_APPEL, contenuRecette, media, nomPhoto, urlPhoto } from "./envoi.js";
 
 // Liaison Monsieur Cuisine → Miam & moi, en lecture seule (planning, liste de courses, recettes).
 // Service non officiel de Tecpal / Lidl. Protocole repris de l'intégration Home Assistant
@@ -13,6 +14,8 @@ import forge from "npm:node-forge@1.3.1";
 //   fin          → { adresse } : l'adresse lidl-com.monsieur-cuisine.Companion://… collée par l'utilisateur
 //   synchro      → synchronise le foyer de l'appelant
 //   deconnecter  → oublie les jetons du foyer
+//   envoyer      → crée dans le compte Monsieur Cuisine les recettes de la liste d'envoi du foyer (mc_envois,
+//                  catalogue mc_catalogue), au plus PAR_APPEL par appel : l'appli rappelle tant qu'il en reste
 //   cron         → synchronise tous les foyers reliés (pg_cron, en-tête x-cron-key)
 
 const API = "https://mc-api.tecpal.com";
@@ -142,15 +145,20 @@ class Mc {
     this.modifie = true;
   }
 
-  async get(chemin: string, essai = true): Promise<any> {
+  get(chemin: string): Promise<any> { return this.appel("GET", chemin); }
+
+  // Appel du service avec le jeton de l'appli (lecture, et écriture pour l'envoi de recettes).
+  async appel(methode: string, chemin: string, contenu?: unknown, essai = true): Promise<any> {
     const attente = MIN_INTERVAL_MS - (Date.now() - this.dernier);
     if (attente > 0) await sleep(attente);
     this.dernier = Date.now();
     if (!this.s.jwt) await this.renouveler();
-    const r = await fetch(`${API}/${chemin}`, { headers: { authorization: `Bearer ${this.s.jwt}`, "accept-language": LANG, accept: "application/json", "x-request-id": crypto.randomUUID() } });
+    const headers: Record<string, string> = { authorization: `Bearer ${this.s.jwt}`, "accept-language": LANG, accept: "application/json", "x-request-id": crypto.randomUUID() };
+    if (contenu !== undefined) headers["content-type"] = "application/json";
+    const r = await fetch(`${API}/${chemin}`, { method: methode, headers, body: contenu === undefined ? undefined : JSON.stringify(contenu) });
     const body = await r.json().catch(() => null);
     const expire = r.status === 401 || /expired|expir/i.test(String(body?.message ?? ""));
-    if (expire && essai) { await this.renouveler(); return this.get(chemin, false); }
+    if (expire && essai) { await this.renouveler(); return this.appel(methode, chemin, contenu, false); }
     if (!r.ok || (body && typeof body === "object" && body.code != null && body.code !== 0)) {
       throw new McErreur(`${chemin} : ${r.status} ${body?.message ?? ""}`.trim(), r.status === 401 || r.status === 403);
     }
@@ -289,6 +297,100 @@ async function synchroniser(admin: SupabaseClient, foyerId: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Envoi des recettes du catalogue vers le compte Monsieur Cuisine (privées, avec photo et réglages du robot)
+// ---------------------------------------------------------------------------
+// Image de repli (publiée avec l'appli) quand la photo d'origine est introuvable.
+const PHOTO_REPLI = "https://sds-sdis73.github.io/app-nutrition-courses/images/recette-mc.jpg";
+
+async function telechargerPhoto(image: string | null): Promise<{ octets: Blob; repli: boolean }> {
+  for (const url of [urlPhoto(image, PHOTO_REPLI), PHOTO_REPLI]) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      if (!r.ok || !/jpe?g/i.test(r.headers.get("content-type") ?? "")) continue;
+      return { octets: new Blob([await r.arrayBuffer()], { type: "image/jpeg" }), repli: url === PHOTO_REPLI || r.url === PHOTO_REPLI };
+    } catch (e) { console.warn("photo", url, e); }
+  }
+  throw new Error("Photo introuvable (même l'image de repli).");
+}
+
+async function deposerPhoto(mc: Mc, octets: Blob, nom: string) {
+  const u = await mc.appel("POST", "api/v1/media/image/upload-url", { fileName: nom, mimeType: "image/jpeg" });
+  if (!u?.url || !u?.mediaId) throw new Error("Monsieur Cuisine n'a pas fourni d'adresse pour la photo.");
+  const r = await fetch(u.url, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: octets });
+  if (!r.ok) throw new Error(`Envoi de la photo refusé (${r.status}).`);
+  return u.mediaId;
+}
+
+async function envoyer(admin: SupabaseClient, foyerId: string) {
+  const s = await lireSecrets(admin, foyerId);
+  if (!s.jwt && !s.lidl_refresh) throw new McErreur("Monsieur Cuisine n'est pas relié : reliez-le d'abord (Plus › Monsieur Cuisine).", true);
+  const maintenant = () => new Date().toISOString();
+  const bloque = new Date(Date.now() - ENVOI_BLOQUE_MIN * 60_000).toISOString();
+  // D'abord les nouvelles (et les envois interrompus) ; les envois en erreur ne sont repris qu'une fois les nouvelles parties,
+  // pour qu'une recette qui échoue toujours ne bloque pas la file.
+  let aFaire = `statut.eq.a_envoyer,and(statut.eq.envoi,updated_at.lt.${bloque})`;
+  let { data: file, error: e1 } = await admin.from("mc_envois").select("recette_id").eq("foyer_id", foyerId).or(aFaire).order("ajoutee_le").limit(PAR_APPEL);
+  if (e1) throw e1;
+  if (!file?.length) {
+    aFaire = "statut.eq.erreur";
+    ({ data: file, error: e1 } = await admin.from("mc_envois").select("recette_id").eq("foyer_id", foyerId).or(aFaire).order("ajoutee_le").limit(PAR_APPEL));
+    if (e1) throw e1;
+  }
+  if (!file?.length) return { envoyees: 0, erreurs: 0, reste: 0, resultats: [] };
+  // Réservation : une ligne prise par un autre appel en même temps n'est pas envoyée deux fois.
+  const { data: lot, error: e2 } = await admin.from("mc_envois").update({ statut: "envoi", updated_at: maintenant() })
+    .eq("foyer_id", foyerId).in("recette_id", file.map((l) => l.recette_id)).or(aFaire).select("recette_id, mc_id");
+  if (e2) throw e2;
+  const ids = (lot ?? []).map((l) => l.recette_id);
+  const { data: recettes, error: e3 } = await admin.from("mc_catalogue").select("*").in("id", ids.length ? ids : ["-"]);
+  if (e3) throw e3;
+
+  const mc = new Mc(s);
+  const resultats: { recette: string; titre: string; ok: boolean; photo_generee?: boolean; erreur?: string }[] = [];
+  const maj = (recetteId: string, patch: Record<string, unknown>) =>
+    admin.from("mc_envois").update({ ...patch, updated_at: maintenant() }).eq("foyer_id", foyerId).eq("recette_id", recetteId);
+  try {
+    for (const l of lot ?? []) {
+      const r = (recettes ?? []).find((x) => x.id === l.recette_id);
+      if (!r) { await maj(l.recette_id, { statut: "erreur", erreur: "Recette absente du catalogue." }); continue; }
+      let mcId: number | null = l.mc_id ?? null;
+      try {
+        const contenu = contenuRecette(r);
+        const p = await telechargerPhoto(r.image);
+        const details = await deposerPhoto(mc, p.octets, nomPhoto(r.id, "details"));
+        const vignette = await deposerPhoto(mc, p.octets, nomPhoto(r.id, "thumbnail"));
+        const complet = { ...contenu, detailsImage: media(details), thumbnail: media(vignette) };
+        // Une recette déjà créée (finalisation refusée la dernière fois) n'est pas recréée : on la finalise seulement.
+        if (!mcId) {
+          const c = await mc.appel("POST", "api/v3/auth/user/recipes/", complet);
+          mcId = Number(c?.recipe?.id ?? c?.id) || null;
+          if (!mcId) throw new Error("Monsieur Cuisine n'a pas renvoyé le numéro de la recette.");
+          await maj(r.id, { mc_id: mcId });
+        }
+        await mc.appel("PUT", `api/v3/auth/user/recipes/${mcId}`, { ...complet, status: "private-publish" });
+        await maj(r.id, { statut: "envoyee", mc_id: mcId, erreur: null, envoyee_le: maintenant() });
+        resultats.push({ recette: r.id, titre: r.titre, ok: true, photo_generee: p.repli });
+      } catch (e) {
+        const msg = String((e as Error)?.message ?? e).slice(0, 300);
+        await maj(r.id, { statut: "erreur", erreur: mcId ? `Créée en brouillon, finalisation refusée : ${msg}` : msg, mc_id: mcId });
+        resultats.push({ recette: r.id, titre: r.titre, ok: false, erreur: msg });
+        // Liaison expirée : inutile d'insister, les suivantes repartent dans la file.
+        if (e instanceof McErreur && e.reconnexion) {
+          const restantes = ids.filter((id) => !resultats.some((x) => x.recette === id));
+          if (restantes.length) await admin.from("mc_envois").update({ statut: "a_envoyer", updated_at: maintenant() }).eq("foyer_id", foyerId).in("recette_id", restantes);
+          await etat(admin, foyerId, { statut: "deconnecte", erreur: e.message });
+          throw e;
+        }
+      }
+    }
+  } finally {
+    if (mc.modifie) await enregistrerSecrets(admin, foyerId, mc.s);
+  }
+  const { count } = await admin.from("mc_envois").select("recette_id", { count: "exact", head: true }).eq("foyer_id", foyerId).in("statut", ["a_envoyer"]);
+  return { envoyees: resultats.filter((x) => x.ok).length, erreurs: resultats.filter((x) => !x.ok).length, reste: count ?? 0, resultats };
+}
+
+// ---------------------------------------------------------------------------
 // Point d'entrée
 // ---------------------------------------------------------------------------
 Deno.serve(async (req) => {
@@ -345,6 +447,12 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === "synchro") return json({ ok: true, stats: await synchroniser(admin, foyerId) });
+
+    if (body.action === "envoyer") {
+      const { data: acces } = await admin.from("mc_catalogue_acces").select("foyer_id").eq("foyer_id", foyerId).maybeSingle();
+      if (!acces) return json({ error: "Le catalogue de recettes n'est pas ouvert à ce foyer." }, 403);
+      return json({ ok: true, ...(await envoyer(admin, foyerId)) });
+    }
 
     if (body.action === "deconnecter") {
       await admin.from("mc_secrets").delete().eq("foyer_id", foyerId);

@@ -504,8 +504,9 @@ function feuilleSeance(id) {
 const SAUVEGARDE_TABLES = ['foyer_membres', 'foyer_comptes', 'reglages', 'courses_ajouts', 'liens_produits', 'placards',
   'mensurations', 'forme_profil', 'forme_lieux', 'forme_exercices', 'forme_objectifs', 'forme_semaines', 'forme_seances',
   'mc_planning', 'mc_courses', 'mc_recettes', 'compte_preferences'];
-// Jamais exportées : secrets (connexion Monsieur Cuisine, abonnements aux notifications) et tables techniques.
-const SAUVEGARDE_EXCLUES = ['mc_secrets', 'push_abonnements', 'rappels_envoyes', 'config_app', 'mc_connexions', 'foyers'];
+// Jamais exportées : secrets (connexion Monsieur Cuisine, abonnements aux notifications), tables techniques et catalogue
+// de recettes Monsieur Cuisine (commun, sans foyer_id, rechargeable depuis l'archive).
+const SAUVEGARDE_EXCLUES = ['mc_secrets', 'push_abonnements', 'rappels_envoyes', 'config_app', 'mc_connexions', 'foyers', 'mc_catalogue', 'mc_catalogue_acces'];
 // Données personnelles : seulement celles du compte qui exporte (pas les séances partagées par les autres).
 const SAUVEGARDE_PERSO = /^(forme_|mensurations$|compte_preferences$)/;
 const tablesASauvegarder = (tablesConnues = []) => [...new Set([...SAUVEGARDE_TABLES, ...tablesConnues])].filter((t) => t && !SAUVEGARDE_EXCLUES.includes(t));
