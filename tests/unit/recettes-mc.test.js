@@ -114,3 +114,34 @@ test('file d\'envoi : nouvelles et erreurs reprises, envoi bloqué repris après
   assert.ok(!E.aEnvoyer({ statut: 'envoi', updated_at: '2026-12-20T09:55:00Z' }, t));
   assert.ok(E.aEnvoyer({ statut: 'envoi', updated_at: '2026-12-20T09:45:00Z' }, t));
 });
+
+// --- Catalogue Monsieur Cuisine (supabase/functions/monsieur-cuisine/catalogue.js), recette inventée -----------------------
+const catalogue = () => import(pathToFileURL(path.join(__dirname, '..', '..', 'supabase', 'functions', 'monsieur-cuisine', 'catalogue.js')).href);
+
+test('catalogue : version pour 4, noms d\'ingrédients relevés dans les étapes', async () => {
+  const c = await catalogue();
+  const etapes = [{ order: 1, name: 'Mode', description: '', deviceSetting: { mode: 'ramp', reverse: true, settings: [{ order: 0, time: 300, temperature: 100, speedFloat: 1 }] } },
+    { order: 0, name: 'Verser 150 g de lait et 2 oignons (200 g) dans le bol.', description: 'Verser 150 g de lait et 2 oignons (200 g) dans le bol.' }];
+  const { ligne, candidats } = c.ligneCatalogue({ id: 12, name: 'Sauce &amp; pain', source: 'official', rating: 4.5, totalRating: 10, categories: [{ id: 219 }], servingSizes: [
+    { amount: 2, servingUnit: 'portions', steps: [], ingredients: [] },
+    { amount: 4, servingUnit: 'portions', duration: 20, preparationDuration: 5, steps: etapes, ingredients: [
+      { order: 0, name: null, systemIngredientId: 7, amount: '150', unit: 'g' }, { order: 1, name: null, systemIngredientId: 8, amount: '2', unit: '' }, { order: 2, name: 'sel', amount: '', unit: '' },
+      { order: 3, name: null, systemIngredientId: 9, amount: '30', unit: 'g' }] }] });
+  assert.equal(ligne.id, 'mc:12');
+  assert.equal(ligne.titre, 'Sauce & pain');
+  assert.equal(ligne.source, 'Monsieur Cuisine');
+  assert.equal(ligne.portions, 4);
+  assert.equal(ligne.deduits, false);
+  assert.deepEqual(ligne.ingredients.map((i) => i[0]), ['lait', 'oignons', 'sel', '']);
+  assert.deepEqual(candidats, [['7', 'lait', 1], ['8', 'oignons', 1]]);
+  assert.deepEqual(ligne.etapes[1][2], { type: 'customized', deviceSettings: [{ order: 0, time: 300, temperature: 100, speed: 1, clockwise: false }] });
+});
+
+test('catalogue : sans nom ni quantité, la liste vient des étapes', async () => {
+  const c = await catalogue();
+  const { ligne } = c.ligneCatalogue({ id: 13, name: 'Purée', source: 'member', servingSizes: [{ amount: 6, servingUnit: 'personnes',
+    steps: [{ name: 'Cuire', description: 'Cuire 800 g de pommes de terre pendant 20 minutes, ajouter 1 c. à s. de beurre.' }], ingredients: [{ name: null, amount: null }] }] });
+  assert.equal(ligne.deduits, true);
+  assert.equal(ligne.source, 'Membres Monsieur Cuisine');
+  assert.deepEqual(ligne.ingredients, [['pommes de terre', '800', 'g'], ['beurre', '1', 'c.s.']]);
+});

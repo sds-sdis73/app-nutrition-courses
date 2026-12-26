@@ -1,8 +1,9 @@
 // Module « Cuisine reliée à Monsieur Cuisine » (onglet Cuisine).
-// Monsieur Cuisine fait foi : la fonction serveur « monsieur-cuisine » copie toutes les heures son planning,
-// sa liste de courses et ses recettes dans mc_planning, mc_courses et mc_recettes (lecture seule).
+// Le planning se fait dans Tribu (repas_prevus : jour, midi ou soir, portions) ; la fonction serveur « monsieur-cuisine »
+// l'inscrit dans le planning Monsieur Cuisine. Elle copie aussi toutes les heures le planning, la liste de courses et les
+// recettes du compte dans mc_planning, mc_courses et mc_recettes : un repas planifié depuis le robot apparaît donc ici.
 // Ce module dessine les écrans du cœur « planning » (segment Repas) et « courses » (segment Courses), avec ou sans liaison.
-//  - Repas : la semaine Monsieur Cuisine, la recette (ingrédients, étapes, portions), l'envoi des repas vers les courses.
+//  - Repas : la semaine (midi et soir), la recette (ingrédients, étapes, portions), l'ajout d'un repas ou de la semaine aux courses.
 //  - Courses : articles Monsieur Cuisine + ajouts à la main (courses_ajouts) + repas envoyés, rangés
 //    dans l'ordre d'un supermarché, doublons fusionnés, matériel retiré, placard mis de côté ; chaque article est
 //    modifiable (table courses_modifs, appliquée par-dessus chaque synchro) et le cochage est partagé en direct.
@@ -10,7 +11,11 @@ const cache = Modules.cache('cuisine-mc');
 const JOUR = 864e5;
 
 let liaison = null;          // ligne mc_connexions du foyer (ou null)
-let planning = [];           // lignes mc_planning
+let planning = [];           // repas affichés : ceux de Tribu et ceux qui n'existent que dans Monsieur Cuisine (fusionner)
+let planningMc = [];         // lignes mc_planning
+let prevus = [];             // lignes repas_prevus
+let prevusDispo = true;      // faux tant que la migration 2026-12-26_cuisine-planning.sql n'est pas appliquée
+let catalogue = new Map();   // recettes du catalogue utilisées par le planning : id → recette (recetteCatalogue)
 let recettes = new Map();    // mc_id → ligne mc_recettes
 let coursesMc = [];          // lignes mc_courses
 let ajouts = [];             // lignes courses_ajouts encore utiles (non cochées, ou de la semaine)
@@ -436,6 +441,41 @@ function prochainRepas(liste, maintenant = new Date()) {
   const suivant = tries.find((p) => p.date > iso);
   return suivant ? { repas: suivant, aujourdhui: false } : null;
 }
+// ---------------------------------------------------------------------------
+// Portions et planning de Tribu (fonctions pures)
+// ---------------------------------------------------------------------------
+const PORTIONS = 4;          // nombre de portions proposé pour toutes les recettes
+const MOMENTS = { midi: 'Midi', soir: 'Soir' };
+const enPortions = (r) => /^(?:portions?|parts?|personnes?|)$/i.test(String(r?.unite_portion || '').trim());
+// Portions de départ : 4, sauf pour une recette comptée autrement (« 20 biscuits », « 1 bouteille ») qui garde sa quantité.
+const portionsDefaut = (r) => (enPortions(r) ? PORTIONS : Number(r?.portions) || 1);
+const facteur = (r, portions) => (Number(portions) || portionsDefaut(r)) / (Number(r?.portions) || PORTIONS);
+// Ingrédients ramenés à un nombre de portions, sans le matériel ; un ingrédient sans nom ne peut pas être acheté.
+function lignesPourPortions(lignes, f) {
+  return (lignes || []).filter((l) => String(l.nom || '').trim() && !estMateriel(l.nom)).map((l) => {
+    const v = lireNombre(l.quantite);
+    return { nom: nettoyerNom(l.nom) || l.nom, quantite: v == null ? String(l.quantite || '') : String(Math.round(v * f * 1e4) / 1e4), unite: l.unite || '' };
+  });
+}
+// Ligne mc_catalogue → même forme qu'une recette du compte Monsieur Cuisine.
+function recetteCatalogue(c) {
+  return { catalogue_id: c.id, titre: c.titre, image: c.image, url: c.url, source: c.source, deduits: !!c.deduits, portions: Number(c.portions) || null, unite_portion: c.unite_portion || null,
+    duree_min: c.total_min || null, preparation_min: c.prep_min || null, etapesRobot: c.etapes || [],
+    ingredients: (c.ingredients || []).map((i) => ({ nom: i[0] || '', quantite: i[1] || '', unite: i[2] || '', groupe: '' })) };
+}
+const aRetirer = (r) => r.etat === 'a_retirer' || (r.etat === 'erreur' && /^Retrait/.test(r.erreur || ''));
+// Repas affichés : ceux de Tribu, puis ceux du planning Monsieur Cuisine qui n'y sont pas encore (planifiés sur le robot).
+function fusionner(lignes, mc) {
+  const lies = new Set(lignes.map((r) => r.mc_planning_id).filter(Boolean).map(String));
+  const deTribu = lignes.filter((r) => !aRetirer(r)).map((r) => ({
+    mc_id: `t:${r.id}`, tribu: r.id, date: r.date, moment: r.moment, recette_id: r.recette_id, recette_mc_id: r.recette_mc_id, titre: r.titre, portions: Number(r.portions) || null,
+    duree_min: r.duree_min, image: r.image, etat: r.etat, erreur: r.erreur, data: { order: r.moment === 'midi' ? -1 : 1e6 },
+  }));
+  return [...deTribu, ...mc.filter((p) => !lies.has(String(p.mc_id)))].sort(ordreRepas);
+}
+const refondre = () => { planning = fusionner(prevus, planningMc); };
+const recetteDe = (p) => (p?.recette_id && catalogue.get(p.recette_id)) || recettes.get(Number(p?.recette_mc_id)) || null;
+
 // Repas du jour pour l'Accueil : ceux d'aujourd'hui, sinon ceux du prochain jour prévu (null sans liaison).
 function repasDuJour(maintenant = new Date()) {
   if (!lie() && !planning.length) return null;
@@ -443,8 +483,8 @@ function repasDuJour(maintenant = new Date()) {
   const tries = [...planning].sort(ordreRepas);
   const date = tries.some((p) => p.date === iso) ? iso : tries.find((p) => p.date > iso)?.date || null;
   const repas = date ? tries.filter((p) => p.date === date).map((p) => {
-    const r = recettes.get(Number(p.recette_mc_id));
-    return { id: p.mc_id, titre: p.titre || r?.titre || 'Recette', duree: Number(p.duree_min || r?.duree_min) || null, image: imageRepas(p, r) };
+    const r = recetteDe(p);
+    return { id: p.mc_id, moment: MOMENTS[p.moment] || '', titre: p.titre || r?.titre || 'Recette', duree: Number(p.duree_min || r?.duree_min) || null, image: imageRepas(p, r) };
   }) : [];
   return { aujourdhui: date === iso, date, repas };
 }
@@ -466,14 +506,15 @@ function ilYa(date, maintenant = new Date()) {
 const lie = () => !!liaison && ['ok', 'erreur'].includes(liaison.statut);
 const absente = (e) => /does not exist|schema cache|PGRST205|42P01|relation/i.test(String(e?.message || e?.code || ''));
 function sauverCache() {
-  cache.set('donnees', { liaison, planning, recettes: [...recettes.values()], coursesMc, ajouts, modifs, modifsDispo, vidage });
+  cache.set('donnees', { liaison, planningMc, prevus, prevusDispo, catalogue: [...catalogue], recettes: [...recettes.values()], coursesMc, ajouts, modifs, modifsDispo, vidage });
 }
 function lireCache() {
   const c = cache.get('donnees', null);
   if (!c) return false;
-  liaison = c.liaison; planning = c.planning || []; recettes = new Map((c.recettes || []).map((r) => [Number(r.mc_id), r]));
+  liaison = c.liaison; planningMc = c.planningMc || c.planning || []; prevus = c.prevus || []; prevusDispo = c.prevusDispo !== false; catalogue = new Map(c.catalogue || []); recettes = new Map((c.recettes || []).map((r) => [Number(r.mc_id), r]));
   coursesMc = c.coursesMc || []; ajouts = c.ajouts || []; modifs = c.modifs || {}; modifsDispo = c.modifsDispo !== false;
   vidage = c.vidage || vidage;
+  refondre();
   return true;
 }
 const lundiCourant = () => mondayOf(new Date());
@@ -482,7 +523,7 @@ async function charger(force, { horsLigne } = {}) {
   const f = foyer();
   if (!f) return;
   const q = (p) => Promise.resolve(p).then((r) => r, (error) => ({ error }));
-  const [c, p, r, k, a, m, v] = await Promise.all([
+  const [c, p, r, k, a, m, v, t] = await Promise.all([
     q(db.from(T.mc_connexions).select('*').eq('foyer_id', f).maybeSingle()),
     q(db.from(T.mc_planning).select('mc_id,date,recette_mc_id,titre,portions,duree_min,image,data').eq('foyer_id', f).order('date')),
     q(db.from(T.mc_recettes).select('mc_id,titre,perso,favori,portions,unite_portion,duree_min,preparation_min,image,ingredients,etapes,nutriments,updated_at').eq('foyer_id', f)),
@@ -490,10 +531,14 @@ async function charger(force, { horsLigne } = {}) {
     q(db.from(T.extras).select('*').eq('foyer_id', f).or(`checked.eq.false,week.gte.${isoDate(addDays(lundiCourant(), -7))}`).order('created_at')),
     q(db.from(T.courses_modifs).select('*').eq('foyer_id', f)),
     q(db.from('courses_vidages').select('*').eq('foyer_id', f).maybeSingle()),
+    q(db.from(T.repas_prevus).select('*').eq('foyer_id', f).gte('date', isoDate(addDays(lundiCourant(), -28))).order('date')),
   ]);
-  if ([c, p, r, k, a, m].some((x) => x.error && isNetworkError(x.error))) { lireCache(); return; }
+  if ([c, p, r, k, a, m, t].some((x) => x.error && isNetworkError(x.error))) { lireCache(); return; }
   liaison = c.error ? null : c.data;
-  planning = p.error ? [] : p.data || [];
+  planningMc = p.error ? [] : p.data || [];
+  prevusDispo = !(t.error && absente(t.error));
+  prevus = t.error ? [] : t.data || [];
+  refondre();
   recettes = new Map((r.error ? [] : r.data || []).map((x) => [Number(x.mc_id), x]));
   coursesMc = k.error ? [] : k.data || [];
   ajouts = a.error ? [] : a.data || [];
@@ -503,9 +548,19 @@ async function charger(force, { horsLigne } = {}) {
   vidage = vidageTable ? (v.data ? { vide_le: v.data.vide_le, mc_ids: v.data.mc_ids || [], envois: v.data.envois } : { vide_le: null, mc_ids: [], envois: [] }) : store.get(`cmc:vidage:${f}`, { vide_le: null, mc_ids: [], envois: [] });
   envoisColonne = !vidageTable || !v.data || Array.isArray(v.data.envois);
   if (!Array.isArray(vidage.envois)) vidage.envois = store.get(`cmc:envois:${f}`, []);
+  await chargerCatalogue().catch((e) => console.warn('recettes du planning', e));
   sauverCache();
   await entretenirVidage().catch((e) => console.warn('vidage des courses', e));
   ecouter();
+}
+// Recettes du catalogue utilisées par le planning (ingrédients pour les courses, étapes pour la fiche), par petits paquets.
+async function chargerCatalogue() {
+  const ids = [...new Set(prevus.map((x) => x.recette_id).filter(Boolean))].filter((id) => !catalogue.has(id));
+  for (let i = 0; i < ids.length; i += 40) {
+    const { data, error } = await db.from('mc_catalogue').select('*').in('id', ids.slice(i, i + 40));
+    if (error) throw error;
+    for (const x of data || []) catalogue.set(x.id, recetteCatalogue(x));
+  }
 }
 // Changement reçu en direct (autre téléphone du foyer) : coche, modification ou ajout.
 function recevoir(table, p) {
@@ -521,6 +576,12 @@ function recevoir(table, p) {
     if (n?.week === isoDate(state.week) && !state.extras.some((x) => x.id === n.id)) state.extras.push(n);
     if (p.eventType === 'DELETE') state.extras = state.extras.filter((x) => x.id !== o.id);
   }
+  if (table === 'prevus') {
+    if (p.eventType === 'DELETE') prevus = prevus.filter((x) => x.id !== o.id);
+    else if (n?.id) { const i = prevus.findIndex((x) => x.id === n.id); if (i >= 0) prevus[i] = n; else prevus.push(n); }
+    refondre();
+    chargerCatalogue().then(() => { sauverCache(); if (state.tab === 'planning' && !sheets.length) render(); }).catch(() => {});
+  }
   sauverCache();
   if (state.tab === 'courses' && !sheets.length) render();
 }
@@ -532,6 +593,7 @@ function ecouter() {
     canal = db.channel(`cuisine-mc-${foyer()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: T.courses_modifs, filter: filtre }, (p) => recevoir('modifs', p))
       .on('postgres_changes', { event: '*', schema: 'public', table: T.extras, filter: filtre }, (p) => recevoir('ajouts', p))
+      .on('postgres_changes', { event: '*', schema: 'public', table: T.repas_prevus, filter: filtre }, (p) => recevoir('prevus', p))
       .subscribe();
     canalFoyer = foyer();
   } catch (e) { console.warn('temps réel des courses', e); }
@@ -568,6 +630,22 @@ const masquesRestants = (ids, courantes) => { const ici = new Set(courantes); re
 // Ce que la liste affiche en ce moment, repéré pour le vidage : articles Monsieur Cuisine (mc_id).
 const idsAffiches = () => coursesMc.map((c) => c.mc_id);
 
+// Recettes gardées par le vidage automatique (fonction pure) : repas des jours suivants, et ce qui a été ajouté le dimanche même
+// (la semaine suivante se prépare souvent avant 18 h).
+const envoisGardes = (envois, borne) => (envois || []).filter((e) => (e.date ? e.date > isoDate(borne) : !!e.envoye_le && isoDate(new Date(e.envoye_le)) === isoDate(borne)));
+
+// Liste commune : relue avant d'être modifiée, pour ne pas effacer ce qu'un autre téléphone vient d'y mettre.
+async function relireEnvois() {
+  if (!vidageTable || !envoisColonne) return;
+  const { data, error } = await db.from('courses_vidages').select('*').eq('foyer_id', foyer()).maybeSingle();
+  if (error) throw error;
+  if (data) vidage = { vide_le: data.vide_le, mc_ids: data.mc_ids || [], envois: Array.isArray(data.envois) ? data.envois : [] };
+}
+async function modifierEnvois(changer) {
+  await relireEnvois();
+  await enregistrerVidage({ ...vidage, vide_le: vidage.vide_le || new Date().toISOString(), envois: changer(vidage.envois || []) });
+}
+
 async function enregistrerVidage(v) {
   vidage = v;
   sauverCache();
@@ -591,45 +669,158 @@ async function entretenirVidage() {
   const restants = masquesRestants(vidage.mc_ids || [], idsAffiches());
   if (restants.length !== (vidage.mc_ids || []).length) await enregistrerVidage({ ...vidage, mc_ids: restants });
 }
-// Repas Monsieur Cuisine d'une semaine avec la copie de leurs ingrédients, aux portions prévues.
+// Copie d'une recette pour la liste de courses, au nombre de portions voulu. sansNom : ingrédients dont Monsieur Cuisine
+// n'a pas donné le nom (à lire dans les étapes).
+function envoiRecette({ ref, recette: r, titre, date = null, portions }) {
+  const ing = ingredientsRecette(r || { titre }, coursesMc);
+  const n = Number(portions) || portionsDefaut(r);
+  const lignes = lignesPourPortions(ing.lignes, ing.source === 'courses' && !r ? 1 : facteur(r, n));
+  const sansNom = (r?.ingredients || []).filter((i) => !String(i.nom || '').trim() && String(i.quantite || '').trim()).length;
+  return lignes.length ? { ref, recette: r?.catalogue_id || (r?.mc_id ? `mc:${r.mc_id}` : null), titre, date, portions: n, unite: r?.unite_portion || null, lignes, sansNom } : null;
+}
+const envoiRepas = (p) => envoiRecette({ ref: `mc:${p.mc_id}`, recette: recetteDe(p), titre: p.titre, date: p.date, portions: p.portions });
+// Repas d'une semaine avec la copie de leurs ingrédients, aux portions prévues.
 // sansDetail : recettes dont Monsieur Cuisine n'a pas transmis les ingrédients.
 function repasAEnvoyer(lundi) {
   const debut = isoDate(lundi), fin = isoDate(addDays(lundi, 6));
   const out = [], sansDetail = [];
   for (const p of planning.filter((x) => x.date >= debut && x.date <= fin).sort(ordreRepas)) {
-    const r = recettes.get(Number(p.recette_mc_id));
-    const ing = ingredientsRecette(r || { titre: p.titre }, coursesMc);
-    if (!ing.lignes.length) { sansDetail.push(p.titre); continue; }
-    const base = Number(r?.portions) || 4;
-    const f = (Number(p.portions) || base) / base;
-    out.push({ ref: `mc:${p.mc_id}`, titre: p.titre, date: p.date, lignes: ing.lignes.filter((l) => !estMateriel(l.nom)).map((l) => {
-      const v = lireNombre(l.quantite);
-      return { nom: nettoyerNom(l.nom) || l.nom, quantite: v == null ? String(l.quantite || '') : String(Math.round(v * f * 100) / 100), unite: l.unite || '' };
-    }) });
+    const e = envoiRepas(p);
+    if (e) out.push(e); else sansDetail.push(p.titre);
   }
   return { repas: out, sansDetail };
 }
-// Envoyer les repas de la semaine affichée vers la liste : un repas déjà envoyé est remplacé (pas de double).
-async function envoyerSemaine(lundi) {
-  const { repas, sansDetail } = repasAEnvoyer(lundi);
-  if (!repas.length) { toast(sansDetail.length ? 'Monsieur Cuisine n\'a pas transmis les ingrédients de ces recettes' : 'Aucun repas prévu cette semaine'); return; }
-  const refs = new Set(repas.map((e) => e.ref));
-  const envois = [...(vidage.envois || []).filter((e) => !refs.has(e.ref)), ...repas.map((e) => ({ ...e, envoye_le: new Date().toISOString() }))];
-  await enregistrerVidage({ ...vidage, envois });
-  toast(`${repas.length} repas envoyé${repas.length > 1 ? 's' : ''} vers les courses${sansDetail.length ? ` (${sansDetail.length} sans ingrédients)` : ''}`);
+// Repas encore à cuisiner : les jours passés ne sont plus ajoutés aux courses.
+const aVenir = (e, auj = isoDate(new Date())) => e.date >= auj;
+// Ajouter des recettes à la liste (fonction pure) : une recette déjà là est remplacée (pas de double), et un repas du planning
+// prend la place de la même recette ajoutée seule.
+function fusionnerEnvois(actuels, nouveaux, quand) {
+  const refs = new Set(nouveaux.map((e) => e.ref));
+  const planifiees = new Set(nouveaux.filter((e) => e.date && e.recette).map((e) => `rec:${e.recette}`));
+  return [...(actuels || []).filter((e) => !refs.has(e.ref) && !planifiees.has(e.ref)), ...nouveaux.map((e) => ({ ...e, envoye_le: quand }))];
 }
-// État d'envoi de la semaine affichée : combien de repas, combien déjà envoyés.
+const ajouterEnvois = (nouveaux) => modifierEnvois((l) => fusionnerEnvois(l, nouveaux, new Date().toISOString()));
+const avisSansNom = (n) => (n ? ` · ${n} ingrédient${n > 1 ? 's' : ''} sans nom, à lire dans les étapes` : '');
+// Recette du catalogue ajoutée directement aux courses, sans passer par le planning.
+async function ajouterRecetteAuxCourses(c, portions) {
+  const r = recetteCatalogue(c);
+  const e = envoiRecette({ ref: `rec:${c.id}`, recette: r, titre: c.titre, portions });
+  if (!e) { toast('Les ingrédients de cette recette ne sont pas connus'); return false; }
+  const deja = (vidage.envois || []).some((x) => x.ref === e.ref);
+  await ajouterEnvois([e]);
+  toast(`${deja ? 'Courses mises à jour' : 'Ajoutée aux courses'} pour ${fmtNum(e.portions)} ${e.unite || 'portions'}${avisSansNom(e.sansNom)}`);
+  return true;
+}
+// Toute la semaine affichée vers la liste.
+async function envoyerSemaine(lundi) {
+  const { repas: tous, sansDetail } = repasAEnvoyer(lundi);
+  const repas = tous.filter((e) => aVenir(e));
+  if (!repas.length) { toast(sansDetail.length ? 'Les ingrédients de ces recettes ne sont pas connus' : 'Aucun repas à venir cette semaine'); return; }
+  await ajouterEnvois(repas);
+  toast(`${repas.length} repas ajouté${repas.length > 1 ? 's' : ''} aux courses${sansDetail.length ? ` (${sansDetail.length} sans ingrédients)` : ''}${avisSansNom(repas.reduce((n, e) => n + e.sansNom, 0))}`);
+}
+// Portions d'une recette déjà dans la liste (fonction pure) : ses quantités suivent. 0 : retirée.
+function changerPortionsEnvoi(envois, ref, portions) {
+  if (!(portions > 0)) return envois.filter((e) => e.ref !== ref);
+  return envois.map((e) => (e.ref !== ref ? e : { ...e, portions, lignes: lignesPourPortions(e.lignes, portions / (Number(e.portions) || PORTIONS)) }));
+}
+
+// ---------------------------------------------------------------------------
+// Planning : ajouter, modifier, retirer un repas ; Tribu l'inscrit ensuite dans Monsieur Cuisine
+// ---------------------------------------------------------------------------
+let minuteurPousser = null, essaisPousser = 0;
+// Inscription dans Monsieur Cuisine en arrière-plan (les changements rapprochés partent ensemble).
+function pousser(delai = 900) {
+  clearTimeout(minuteurPousser);
+  if (!lie() || state.offline) return;
+  minuteurPousser = setTimeout(async () => {
+    let r = null;
+    try { r = await Foyer.invoke('monsieur-cuisine', { action: 'planning' }); } catch (e) { console.warn('planning Monsieur Cuisine', e); toast('Repas enregistré dans Tribu ; Monsieur Cuisine sera mis à jour plus tard'); }
+    await relirePrevus().catch(() => {});
+    if (r?.erreurs) toast('Monsieur Cuisine a refusé un changement : le détail est dans la fiche du repas');
+    if (r?.reste && essaisPousser++ < 6) pousser(6000); else essaisPousser = 0;
+    if (state.tab === 'planning' && !sheets.length) render();
+  }, delai);
+}
+async function relirePrevus() {
+  const { data, error } = await db.from(T.repas_prevus).select('*').eq('foyer_id', foyer()).gte('date', isoDate(addDays(lundiCourant(), -28))).order('date');
+  if (error) throw error;
+  prevus = data || [];
+  await chargerCatalogue();
+  refondre();
+  sauverCache();
+}
+function exigerReseau() { if (state.offline || !navigator.onLine) throw new Error('Hors ligne : réessaie quand le réseau revient'); }
+async function ecrireRepas(id, patch) {
+  exigerReseau();
+  const ligne = { ...patch, updated_at: new Date().toISOString() };
+  const { data, error } = id ? await db.from(T.repas_prevus).update(ligne).eq('id', id).select('*').single() : await db.from(T.repas_prevus).insert(ligne).select('*').single();
+  if (error) throw error;
+  prevus = [...prevus.filter((x) => x.id !== data.id), data];
+  refondre();
+  sauverCache();
+  return data;
+}
+// Recette du catalogue (ligne mc_catalogue) → repas du planning.
+async function planifier(c, { date, moment, portions }) {
+  catalogue.set(c.id, recetteCatalogue(c));
+  await ecrireRepas(null, { recette_id: c.id, recette_mc_id: c.mc_id || null, titre: c.titre, image: c.image || null, duree_min: c.total_min || null, date, moment, portions });
+  pousser();
+}
+// Modifie un repas (jour, moment, portions). Un repas venu du robot est d'abord repris dans Tribu, relié à son entrée d'origine.
+async function modifierRepas(p, patch) {
+  const inscrire = patch.date && patch.date !== p.date ? { etat: 'a_inscrire', erreur: null, essais: 0 } : {};
+  let ligne;
+  if (p.tribu) ligne = await ecrireRepas(p.tribu, { ...patch, ...inscrire });
+  else {
+    const r = recettes.get(Number(p.recette_mc_id));
+    let recetteId = null;
+    if (p.recette_mc_id) {
+      const { data } = await db.from('mc_catalogue').select('*').eq('id', `mc:${p.recette_mc_id}`).maybeSingle();
+      if (data) { recetteId = data.id; catalogue.set(data.id, recetteCatalogue(data)); }
+    }
+    ligne = await ecrireRepas(null, { recette_id: recetteId, recette_mc_id: p.recette_mc_id || null, titre: p.titre, image: imageRepas(p, r) || null, duree_min: p.duree_min || null, date: p.date, moment: 'soir',
+      portions: portionsDefaut(r), mc_planning_id: String(p.mc_id), etat: 'inscrit', ...patch, ...inscrire });
+  }
+  if (ligne.etat === 'a_inscrire') pousser();
+  const nouveau = planning.find((x) => x.tribu === ligne.id);
+  // Déjà dans les courses : les quantités (et la date) suivent.
+  const ancienne = `mc:${p.mc_id}`;
+  if (nouveau && (vidage.envois || []).some((e) => e.ref === ancienne)) {
+    const e = envoiRepas(nouveau);
+    if (e) await modifierEnvois((l) => fusionnerEnvois(l.filter((x) => x.ref !== ancienne), [e], new Date().toISOString()));
+  }
+  return nouveau;
+}
+async function retirerRepas(p) {
+  if (p.tribu) {
+    const l = prevus.find((x) => x.id === p.tribu);
+    if (l && !l.mc_planning_id && !lie()) {
+      exigerReseau();
+      const { error } = await db.from(T.repas_prevus).delete().eq('id', l.id);
+      if (error) throw error;
+      prevus = prevus.filter((x) => x.id !== l.id);
+      refondre();
+    } else await ecrireRepas(p.tribu, { etat: 'a_retirer', erreur: null, essais: 0 });
+  } else await ecrireRepas(null, { recette_mc_id: p.recette_mc_id || null, titre: p.titre, date: p.date, moment: 'soir', mc_planning_id: String(p.mc_id), etat: 'a_retirer' });
+  pousser();
+  const ref = `mc:${p.mc_id}`;
+  const dansCourses = (vidage.envois || []).some((e) => e.ref === ref);
+  if (dansCourses) await modifierEnvois((l) => l.filter((e) => e.ref !== ref));
+  toast(dansCourses ? 'Repas retiré du planning et des courses' : 'Repas retiré du planning');
+}
+// État de la semaine affichée : combien de repas à venir, combien déjà dans les courses aux bonnes portions.
 function etatEnvoi(lundi) {
-  const { repas } = repasAEnvoyer(lundi);
-  const deja = new Set((vidage.envois || []).map((e) => e.ref));
-  return { total: repas.length, envoyes: repas.filter((e) => deja.has(e.ref)).length };
+  const repas = repasAEnvoyer(lundi).repas.filter((e) => aVenir(e));
+  const deja = new Map((vidage.envois || []).map((e) => [e.ref, e]));
+  return { total: repas.length, envoyes: repas.filter((e) => { const d = deja.get(e.ref); return d && (d.portions == null || Number(d.portions) === e.portions); }).length };
 }
 function carteEnvoi() {
   const e = etatEnvoi(state.week);
   if (!e.total) return '';
   const tout = e.envoyes === e.total;
-  return `<section class="card cmc-envoi"><div class="grow"><b>${e.total} repas cette semaine</b><div class="muted small">${tout ? 'Déjà dans la liste de courses' : e.envoyes ? `${e.envoyes} déjà dans la liste de courses` : 'Pas encore dans la liste de courses'}</div></div>
-    <button class="btn small ${tout ? '' : 'primary'}" data-act="cmc-envoyer">${ICON.cart} ${tout ? 'Renvoyer' : 'Envoyer vers les courses'}</button></section>`;
+  return `<section class="card cmc-envoi"><div class="grow"><b>${e.total} repas à venir</b><div class="muted small">${tout ? 'Tous dans la liste de courses' : e.envoyes ? `${e.envoyes} déjà dans la liste de courses` : 'Pas encore dans la liste de courses'}</div></div>
+    <button class="btn small ${tout ? '' : 'primary'}" data-act="cmc-envoyer">${ICON.cart} ${tout ? 'Remettre à jour' : 'Ajouter la semaine aux courses'}</button></section>`;
 }
 
 // Vider : articles Monsieur Cuisine du moment masqués, ajouts à la main supprimés, modifications des articles et
@@ -638,7 +829,10 @@ async function viderListe({ auto = false } = {}) {
   if (vidageEnCours) return;
   vidageEnCours = true;
   try {
-    await enregistrerVidage({ vide_le: new Date().toISOString(), mc_ids: idsAffiches(), envois: [] });
+    if (auto) await relireEnvois().catch(() => {});
+    // Un autre téléphone vient de vider la liste : rien à refaire.
+    if (auto && !vidageDu(new Date(), vidage.vide_le)) return;
+    await enregistrerVidage({ vide_le: new Date().toISOString(), mc_ids: idsAffiches(), envois: auto ? envoisGardes(vidage.envois, dernierDimanche18()) : [] });
     for (const x of ajouts) await Sync.supprimer(T.extras, x.id);
     const ids = new Set(ajouts.map((x) => x.id));
     ajouts = [];
@@ -715,74 +909,127 @@ function carteLiaison() {
 // ---------------------------------------------------------------------------
 const imageRepas = (p, r) => safeUrl(p.image || r?.image || p.data?.recipe?.thumbnail?.landscape || '');
 function carteRepas(p) {
-  const r = recettes.get(Number(p.recette_mc_id));
+  const r = recetteDe(p);
   const img = imageRepas(p, r);
   const duree = Number(p.duree_min || r?.duree_min) || 0;
-  const meta = duree ? `${ICON.clock}<span>${duree} min</span>` : '';
+  const portions = p.portions || portionsDefaut(r);
+  const meta = `${duree ? `${ICON.clock}<span>${duree} min</span>` : ''}<span>${fmtNum(portions)} ${esc(r?.unite_portion || 'portions')}</span>
+    ${p.etat === 'a_inscrire' && lie() ? '<span class="cmc-etat">Envoi vers Monsieur Cuisine…</span>' : p.etat === 'erreur' ? '<span class="cmc-alerte">Pas dans Monsieur Cuisine</span>' : ''}`;
   return `<button class="cmc-repas" data-act="cmc-recette" data-id="${esc(p.mc_id)}">
     ${img ? `<img class="cmc-vignette" src="${esc(img)}" alt="" loading="lazy">` : `<span class="cmc-vignette">${ICON.chef}</span>`}
     <span class="grow"><b class="cmc-repas-titre">${esc(p.titre)}</b><span class="cmc-meta">${meta}</span></span>${ICON.next}</button>`;
+}
+const peutPlanifier = () => prevusDispo && !!Modules.get('recettes-mc')?.visible?.();
+function renduMoment(liste, iso, moment, ajout) {
+  const repas = liste.filter((p) => p.moment === moment);
+  if (!repas.length && !ajout) return '';
+  return `<div class="cmc-moment"><span class="cmc-moment-nom">${MOMENTS[moment]}</span><div class="grow">${repas.map(carteRepas).join('')}
+    ${ajout ? `<button class="cmc-ajouter ${repas.length ? 'cmc-ajouter-petit' : ''}" data-act="cmc-choisir" data-date="${iso}" data-moment="${moment}" aria-label="Ajouter un repas ${moment === 'midi' ? 'le midi' : 'le soir'}">${ICON.plus}<span>${repas.length ? 'Autre recette' : 'Choisir une recette'}</span></button>` : ''}</div></div>`;
 }
 function renduRepas() {
   const jours = repasDeLaSemaine(planning, state.week);
   const auj = isoDate(new Date());
   const vide = jours.every((j) => !j.length);
+  const planif = peutPlanifier();
   const html = jours.map((liste, i) => {
     const date = addDays(state.week, i);
     const iso = isoDate(date);
+    const ajout = planif && iso >= auj;
+    const sansMoment = liste.filter((p) => !p.moment);
     return `<section class="cmc-jour ${iso === auj ? 'cmc-auj' : ''} ${liste.length ? '' : 'cmc-jour-vide'}">
       <h3><span>${DAYS[i]} <span class="muted">${esc(fmtDay(date))}</span></span>${iso === auj ? '<span class="cmc-badge">Aujourd\'hui</span>' : ''}</h3>
-      ${liste.length ? liste.map(carteRepas).join('') : '<p class="muted small">Rien de prévu</p>'}</section>`;
+      ${sansMoment.map(carteRepas).join('')}${renduMoment(liste, iso, 'midi', ajout)}${renduMoment(liste, iso, 'soir', ajout)}
+      ${liste.length || ajout ? '' : '<p class="muted small">Rien de prévu</p>'}</section>`;
   }).join('');
-  return `${weekNav()}${carteEnvoi()}${carteLiaison()}
-    ${vide ? `<div class="empty">${ICON.chef}<p>Rien de prévu dans Monsieur Cuisine cette semaine.</p><p class="small">Planifie tes recettes dans l'appli Monsieur Cuisine : elles arrivent ici à la synchronisation suivante.</p></div>` : `<div class="cmc-semaine">${html}</div>`}
-    ${carteReglages()}`;
+  return `${weekNav()}${carteEnvoi()}
+    ${vide && !planif ? `<div class="empty">${ICON.chef}<p>Rien de prévu cette semaine.</p></div>` : `<div class="cmc-semaine">${html}</div>`}
+    ${carteLiaison()}${carteReglages()}`;
 }
 function carteReglages() {
-  return `<section class="card cmc-reglages"><h3>Réglages de la cuisine</h3>
-    <p class="muted small">Le planning et la liste de courses viennent de Monsieur Cuisine (lecture seule). Tes modifications de la liste restent dans Tribu, même après une synchronisation.</p></section>`;
+  return `<section class="card cmc-reglages"><h3>Planning et Monsieur Cuisine</h3>
+    <p class="muted small">Les repas choisis ici sont aussi inscrits dans le planning Monsieur Cuisine, au bon jour. Midi, soir et portions restent dans Tribu : le robot guide toujours avec les quantités d'origine de la recette. Un repas planifié depuis le robot apparaît ici à la synchronisation suivante.</p></section>`;
 }
 // Feuille d'une recette : portions, ingrédients, étapes.
+const htmlPortions = (n, unite) => `<div class="cmc-portions"><span class="grow"><b>${fmtNum(n)}</b> ${esc(unite || 'portions')}</span>
+  <button class="icon-btn" data-x="moins" aria-label="Une portion de moins">−</button><button class="icon-btn" data-x="plus" aria-label="Une portion de plus">${ICON.plus}</button></div>`;
+// Quantité d'un ingrédient au nombre de portions affiché (« 1 1/2 » c. à s. pour 4 → « 0,75 » pour 2).
+function quantitePour(l, f) {
+  const v = lireNombre(l.quantite);
+  return [v == null ? String(l.quantite || '') : fmtNum(Math.round(v * f * 100) / 100), uniteLisible(l.unite)].filter(Boolean).join(' ');
+}
 function ouvrirRecette(id) {
-  const p = planning.find((x) => String(x.mc_id) === String(id));
-  const r = p ? recettes.get(Number(p.recette_mc_id)) : recettes.get(Number(id));
+  let p = planning.find((x) => String(x.mc_id) === String(id));
+  const r = p ? recetteDe(p) : recettes.get(Number(id));
   const titre = p?.titre || r?.titre || 'Recette';
-  const base = Number(r?.portions) || 4;
-  let portions = Number(p?.portions) || base;
+  let portions = Number(p?.portions) || portionsDefaut(r);
   const ing = ingredientsRecette(r || { titre }, coursesMc);
-  const url = safeUrl(p?.data?.recipe?.url || '');
+  const sansNom = (r?.ingredients || []).filter((i) => !String(i.nom || '').trim() && String(i.quantite || '').trim()).length;
+  const url = safeUrl(p?.data?.recipe?.url || r?.url || '');
   const img = imageRepas(p || {}, r);
   const el = openSheet('<div data-cmc-recette></div>', { full: true });
+  const modifiable = () => !!p && prevusDispo;
   const dessiner = () => {
-    const f = portions / base;
+    const f = ing.source === 'courses' && !r ? 1 : facteur(r, portions);
     const groupes = new Map();
     for (const l of ing.lignes) { if (!groupes.has(l.groupe)) groupes.set(l.groupe, []); groupes.get(l.groupe).push(l); }
-    const ligneIng = (l) => {
-      const v = lireNombre(l.quantite);
-      const q = v == null ? String(l.quantite || '') : fmtNum(v * f);
-      const u = uniteLisible(l.unite);
-      return `<li${estMateriel(l.nom) ? ' class="muted"' : ''}><span class="cmc-q">${esc([q, u].filter(Boolean).join(' '))}</span>${esc(nettoyerNom(l.nom) || l.nom)}</li>`;
-    };
+    const ligneIng = (l) => `<li${estMateriel(l.nom) ? ' class="muted"' : ''}><span class="cmc-q">${esc(quantitePour(l, f))}</span>${esc(nettoyerNom(l.nom) || l.nom)}</li>`;
     const etapes = etapesLisibles(r?.etapes);
+    const robot = r?.etapesRobot?.length ? Modules.get('recettes-mc')?.expose?.htmlEtapes?.(r.etapesRobot) || '' : '';
+    const envoye = p && (vidage.envois || []).find((e) => e.ref === `mc:${p.mc_id}`);
     $('[data-cmc-recette]', el).innerHTML = `
       <div class="sheet-head"><button class="icon-btn" data-act="close-sheet" aria-label="Retour">${ICON.back}</button><h2>${esc(titre)}</h2></div>
-      ${img ? `<img class="detail-cover" src="${esc(img)}" alt="">` : ''}
-      <div class="meta cmc-recette-meta">${r?.duree_min ? `<span>${ICON.clock} ${r.duree_min} min</span>` : ''}${r?.preparation_min ? `<span>Prépa ${r.preparation_min} min</span>` : ''}${p ? `<span>${esc(fmtDay(isoToDate(p.date)))}</span>` : ''}</div>
-      <div class="cmc-portions"><span class="grow"><b>${fmtNum(portions)}</b> ${esc(r?.unite_portion || 'portions')}</span>
-        <button class="icon-btn" data-x="moins" aria-label="Une portion de moins">−</button><button class="icon-btn" data-x="plus" aria-label="Une portion de plus">${ICON.plus}</button></div>
+      ${img ? `<img class="detail-cover" src="${esc(img)}" alt="" referrerpolicy="no-referrer">` : ''}
+      <div class="meta cmc-recette-meta">${r?.duree_min ? `<span>${ICON.clock} ${r.duree_min} min</span>` : ''}${r?.preparation_min ? `<span>Prépa ${r.preparation_min} min</span>` : ''}</div>
+      ${modifiable() ? `<div class="cmc-quand"><label class="field"><span>Jour</span><input class="input" type="date" data-x="date" value="${esc(p.date)}" required></label>
+        <div class="field"><span>Repas</span><div class="seg seg2">${Object.entries(MOMENTS).map(([k, l]) => `<button type="button" data-x="moment" data-v="${k}" aria-pressed="${p.moment === k}">${l}</button>`).join('')}</div></div></div>` : p ? `<p class="muted small">${esc(fmtDay(isoToDate(p.date)))}</p>` : ''}
+      ${p?.etat === 'erreur' ? `<p class="small cmc-alerte">Monsieur Cuisine : ${esc(p.erreur || 'ajout refusé')}</p><button class="btn small" data-x="reessayer">Réessayer</button>` : ''}
+      ${htmlPortions(portions, r?.unite_portion)}
       <h3>Ingrédients</h3>
       ${ing.lignes.length ? [...groupes.entries()].map(([g, l]) => `${g ? `<div class="cmc-groupe">${esc(majuscule(g.toLowerCase()))}</div>` : ''}<ul class="cmc-ings">${l.map(ligneIng).join('')}</ul>`).join('')
-        : '<p class="muted small">Monsieur Cuisine n\'a pas transmis les ingrédients de cette recette.</p>'}
+        : '<p class="muted small">Les ingrédients de cette recette ne sont pas connus.</p>'}
+      ${sansNom ? `<p class="muted small">${sansNom} ingrédient${sansNom > 1 ? 's' : ''} sans nom chez Monsieur Cuisine : à lire dans les étapes.</p>` : ''}
       ${ing.source === 'courses' ? '<p class="muted small">Ingrédients repris de la liste de courses Monsieur Cuisine.</p>' : ''}
-      ${etapes.length ? `<h3>Étapes</h3><ol class="cmc-etapes">${etapes.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}
-      ${url ? `<a class="btn block" href="${esc(url)}" target="_blank" rel="noopener">${ICON.ext} Ouvrir dans Monsieur Cuisine</a>` : ''}`;
+      ${robot || etapes.length ? `<h3>Étapes</h3>${Number(r?.portions) && portions !== Number(r.portions) ? `<p class="muted small">Les étapes et le robot gardent les quantités d'origine, pour ${fmtNum(r.portions)} ${esc(r.unite_portion || 'portions')}.</p>` : ''}${robot || `<ol class="cmc-etapes">${etapes.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>`}` : ''}
+      ${url ? `<a class="btn block" href="${esc(url)}" target="_blank" rel="noopener">${ICON.ext} Voir la recette d'origine</a>` : ''}
+      ${p ? `<div class="cmc-bas">${ing.lignes.length ? `<button class="btn primary block" data-x="courses">${ICON.cart} ${envoye ? 'Dans les courses · remettre à jour' : 'Ajouter aux courses'}</button>` : ''}
+        ${modifiable() ? `<button class="btn block" data-x="retirer">${ICON.trash} Retirer du planning</button>` : ''}</div>` : ''}`;
   };
   dessiner();
-  el.addEventListener('click', (e) => {
+  let attente = null;
+  const enregistrer = async (patch) => {
+    try { p = (await modifierRepas(p, patch)) || p; } catch (e) { fail(e); }
+    dessiner();
+    render();
+  };
+  const vider = async () => { if (!attente) return; clearTimeout(attente); attente = null; await enregistrer({ portions }); };
+  const changer = (n) => {
+    portions = Math.max(1, Math.min(50, n));
+    dessiner();
+    if (!modifiable()) return;
+    clearTimeout(attente);
+    attente = setTimeout(vider, 700);
+  };
+  el.addEventListener('change', (e) => { if (e.target.dataset?.x === 'date' && e.target.value) vider().then(() => enregistrer({ date: e.target.value })); });
+  el.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-x]');
     if (!b) return;
-    if (b.dataset.x === 'moins') { portions = Math.max(1, portions - 1); dessiner(); }
-    if (b.dataset.x === 'plus') { portions = Math.min(30, portions + 1); dessiner(); }
+    const x = b.dataset.x;
+    if (x === 'moins') changer(portions - 1);
+    if (x === 'plus') changer(portions + 1);
+    if (x === 'moment') { await vider(); await enregistrer({ moment: b.dataset.v }); }
+    if (x === 'reessayer') { try { await ecrireRepas(p.tribu, { etat: 'a_inscrire', erreur: null, essais: 0 }); p = planning.find((y) => y.tribu === p.tribu) || p; pousser(0); dessiner(); } catch (err) { fail(err); } }
+    if (x === 'courses') {
+      b.disabled = true;
+      await vider();
+      try { const env = envoiRecette({ ref: `mc:${p.mc_id}`, recette: r, titre, date: p.date, portions }); if (env) { await ajouterEnvois([env]); toast(`Ajouté aux courses pour ${fmtNum(portions)} ${r?.unite_portion || 'portions'}${avisSansNom(env.sansNom)}`); } } catch (err) { fail(err); }
+      dessiner(); render();
+    }
+    if (x === 'retirer') {
+      clearTimeout(attente); attente = null;
+      b.disabled = true;
+      try { await retirerRepas(p); closeSheet(); } catch (err) { b.disabled = false; fail(err); }
+      render();
+    }
   });
 }
 
@@ -821,13 +1068,18 @@ function renduCourses() {
       <button class="btn small" data-act="cmc-partager">${ICON.share} Partager</button>
       ${l.coches ? `<button class="btn small primary" data-act="cmc-terminer">${ICON.check} Terminer</button>` : ''}
       ${l.total || l.placard.length ? `<button class="btn small" data-act="cmc-vider">${ICON.trash} Vider la liste</button>` : ''}</div>
-    <p class="muted small cmc-note">La liste se vide toute seule chaque dimanche à 18 h, pour la semaine suivante.</p></section>`;
+    <p class="muted small cmc-note">La liste se vide toute seule chaque dimanche à 18 h ; les repas déjà prévus pour la suite restent.</p></section>`;
   const finis = l.finis.length ? `<details class="cmc-plie" ${l.rayons.length ? '' : 'open'}><summary>Rayons terminés (${l.finis.length})</summary>${l.finis.map(blocRayon).join('')}</details>` : '';
   const placard = l.placard.length ? `<details class="cmc-plie"><summary>Déjà au placard (${l.placard.length})</summary>
     ${l.placard.map((a) => `<div class="cmc-mini"><span class="grow">${esc(a.nom)}${a.quantite ? ` <span class="muted small">${esc(a.quantite)}</span>` : ''}<span class="muted small"> · ${a.placard.type === 'basique' ? 'basique' : 'en stock'}</span></span>
       <button class="btn small" data-act="cmc-forcer" data-cle="${esc(a.cle)}">Le racheter</button></div>`).join('')}</details>` : '';
   const masques = l.masques.length ? `<details class="cmc-plie"><summary>Articles masqués (${l.masques.length})</summary>
     ${l.masques.map((a) => `<div class="cmc-mini"><span class="grow">${esc(a.nom)}</span><button class="btn small" data-act="cmc-reafficher" data-cle="${esc(a.cle)}">Réafficher</button></div>`).join('')}</details>` : '';
+  const env = vidage.envois || [];
+  const recettesListe = env.length ? `<details class="cmc-plie" data-cmc-recettes><summary>Recettes dans la liste (${env.length})</summary>
+    ${[...env].sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).map((e) => `<div class="cmc-mini cmc-mini-recette"><span class="grow">${esc(e.titre)}<span class="muted small">${e.date ? ` · ${esc(fmtDay(isoToDate(e.date)))}` : ''}</span></span>
+      ${e.portions ? `<span class="cmc-pas"><button class="icon-btn" data-act="cmc-env-portions" data-ref="${esc(e.ref)}" data-pas="-1" aria-label="Une portion de moins pour ${esc(e.titre)}" ${e.portions <= 1 ? 'disabled' : ''}>−</button><b aria-label="${fmtNum(e.portions)} portions">${fmtNum(e.portions)}</b><button class="icon-btn" data-act="cmc-env-portions" data-ref="${esc(e.ref)}" data-pas="1" aria-label="Une portion de plus pour ${esc(e.titre)}">+</button></span>` : ''}
+      <button class="icon-btn" data-act="cmc-env-retirer" data-ref="${esc(e.ref)}" aria-label="Retirer ${esc(e.titre)} des courses">${ICON.close}</button></div>`).join('')}</details>` : '';
   // Articles encore dans la liste Lidl mais mis de côté par le dernier vidage : visibles, et remis d'une touche.
   const masquesVidage = new Set(vidage.mc_ids || []);
   const retires = coursesMc.filter((c) => masquesVidage.has(c.mc_id));
@@ -839,8 +1091,8 @@ function renduCourses() {
     ${retires.length > 1 ? '<button class="btn small block" data-act="cmc-remettre" data-id="*">Tout remettre dans la liste</button>' : ''}</details>` : '';
   const materiel = l.materiel.length ? `<p class="muted small cmc-note">Matériel retiré de la liste : ${esc(l.materiel.join(', '))}.</p>` : '';
   const corps = l.total ? l.rayons.map(blocRayon).join('') + finis
-    : `<div class="empty">${ICON.cart}<p>Aucun article à acheter.</p><p class="small">Ajoute des recettes à ta liste dans Monsieur Cuisine, ou un article ci-dessus.</p></div>`;
-  return `${carteLiaison()}${form}${entete}${corps}${placard}${retiresHtml}${masques}${materiel}
+    : `<div class="empty">${ICON.cart}<p>Aucun article à acheter.</p><p class="small">Ajoute une recette depuis « Recettes » ou « Repas », ou un article ci-dessus.</p></div>`;
+  return `${carteLiaison()}${form}${entete}${recettesListe}${corps}${placard}${retiresHtml}${masques}${materiel}
     ${modifsDispo ? '' : '<p class="muted small cmc-note">Cochage partagé et modifications : migration 2026-11-16_cuisine-mc.sql à appliquer.</p>'}`;
 }
 const UNITES_CHOIX = ['', 'g', 'kg', 'ml', 'cl', 'l', 'pièce', 'c. à s.', 'c. à c.', 'pincée', 'gousse', 'botte', 'sachet', 'boîte', 'pot', 'tranche', 'barquette', 'paquet', 'filet'];
@@ -900,7 +1152,24 @@ function modifierArticle(cle) {
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
+let envoiOccupe = false;
+async function changerEnvoi(ref, calcul) {
+  if (envoiOccupe) return;
+  envoiOccupe = true;
+  try {
+    exigerReseau();
+    let n = null;
+    await modifierEnvois((l) => { const e = l.find((x) => x.ref === ref); n = e ? calcul(e) : 0; return changerPortionsEnvoi(l, ref, n); });
+    // Un repas du planning garde les mêmes portions que dans les courses.
+    const p = n > 0 && planning.find((x) => `mc:${x.mc_id}` === ref);
+    if (p?.tribu) await ecrireRepas(p.tribu, { portions: n });
+  } catch (e) { fail(e); } finally { envoiOccupe = false; }
+  render();
+}
 const actions = {
+  'cmc-choisir': (b) => Modules.get('recettes-mc')?.expose?.choisirPour?.(b.dataset.date, b.dataset.moment),
+  'cmc-env-portions': (b) => changerEnvoi(b.dataset.ref, (e) => Math.max(1, Math.min(50, (Number(e.portions) || PORTIONS) + Number(b.dataset.pas)))),
+  'cmc-env-retirer': (b) => changerEnvoi(b.dataset.ref, () => 0),
   'cmc-recette': (b) => ouvrirRecette(b.dataset.id),
   'cmc-synchro': async (b) => {
     if (!navigator.onLine) { toast('Hors ligne : synchronisation impossible'); return; }
@@ -1010,7 +1279,7 @@ Modules.register({
   libelle: 'Cuisine et Monsieur Cuisine',
   // Écran sans segment : état de la liaison et réglages (ouvert par switchTab('cuisine-mc')).
   rendu: () => `${carteLiaison()}${carteReglages()}`,
-  tables: { mc_connexions: 'mc_connexions', mc_planning: 'mc_planning', mc_courses: 'mc_courses', mc_recettes: 'mc_recettes', courses_modifs: 'courses_modifs' },
+  tables: { mc_connexions: 'mc_connexions', mc_planning: 'mc_planning', mc_courses: 'mc_courses', mc_recettes: 'mc_recettes', courses_modifs: 'courses_modifs', repas_prevus: 'repas_prevus' },
   charger,
   actions,
   ajoutRapide: {
@@ -1032,7 +1301,10 @@ Modules.register({
   },
   expose: {
     RAYONS, rayonDe, rayonMc, lireNombre, decouperQuantite, uniteBase, formatQuantite, formatQuantites, uniteLisible, nettoyerNom, cleArticle, estMateriel,
-    vidageDu, dernierDimanche18, masquesRestants, repasAEnvoyer,
+    vidageDu, dernierDimanche18, masquesRestants, repasAEnvoyer, envoisGardes,
+    portionsDefaut, facteur, lignesPourPortions, recetteCatalogue, fusionner, fusionnerEnvois, changerPortionsEnvoi,
+    // Utilisés par le module Recettes : portions, planning et courses d'une recette du catalogue.
+    MOMENTS, htmlPortions, quantitePour, planifier, ajouterRecetteAuxCourses, planningDisponible: () => prevusDispo,
     analyserLigne, construireListe, produitDe, quantitesProduit, formatProduit, cocheActive, texteListe, ingredientsRecette, etapesLisibles, repasDeLaSemaine, prochainRepas, repasDuJour, ilYa, etatLiaison,
     // Pour les tests de bout en bout : simule un changement reçu en direct d'un autre téléphone.
     recevoir,

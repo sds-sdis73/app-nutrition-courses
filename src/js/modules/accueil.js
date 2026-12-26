@@ -165,12 +165,12 @@ function carteRepas() {
   const tete = entete(ICON.chef, 'Repas du jour', 'planning');
   const j = C?.repasDuJour?.();
   if (!j) return `<section class="card acc-carte acc-d-repas">${tete}<p class="muted">Monsieur Cuisine n'est pas relié.</p></section>`;
-  if (!j.repas.length) return `<section class="card acc-carte acc-d-repas">${tete}<p class="muted">Rien de prévu dans le planning Monsieur Cuisine.</p></section>`;
+  if (!j.repas.length) return `<section class="card acc-carte acc-d-repas">${tete}<p class="muted">Rien de prévu dans le planning.</p></section>`;
   const quand = j.aujourdhui ? '' : `<p class="small muted acc-sous">Rien aujourd'hui. Prochain : ${esc(isoToDate(j.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>`;
   return `<section class="card acc-carte acc-d-repas">${tete}${quand}<div class="acc-repas">${j.repas.map((r) => `
     <button class="acc-repas-l" data-act="cmc-recette" data-id="${esc(r.id)}">
       ${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : `<span class="acc-repas-vide">${ICON.chef}</span>`}
-      <span><b>${esc(r.titre)}</b>${r.duree ? `<span class="small muted">${ICON.clock} ${r.duree} min</span>` : ''}</span>
+      <span><b>${esc(r.titre)}</b>${r.moment || r.duree ? `<span class="small muted">${[esc(r.moment), r.duree ? `${r.duree} min` : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>
     </button>`).join('')}</div></section>`;
 }
 
@@ -204,7 +204,7 @@ function carteRepasOrdi() {
   return `<section class="card acc-carte acc-d-repas">${tete}<div class="acc-repas">${jours.flatMap((j) => j.repas.map((r) => `
     <button class="acc-repas-l" data-act="cmc-recette" data-id="${esc(r.id)}">
       ${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : `<span class="acc-repas-vide">${ICON.chef}</span>`}
-      <span><b>${esc(r.titre)}</b><span class="small muted">${esc(quand(j.date))}${r.duree ? ` · ${r.duree} min` : ''}</span></span>
+      <span><b>${esc(r.titre)}</b><span class="small muted">${esc(quand(j.date))}${r.moment ? ` ${esc(r.moment.toLowerCase())}` : ''}${r.duree ? ` · ${r.duree} min` : ''}</span></span>
     </button>`)).join('')}</div></section>`;
 }
 const minuitLocal = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());

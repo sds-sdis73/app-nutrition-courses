@@ -123,3 +123,26 @@
 .cmc-envoi { display: flex; align-items: center; gap: 10px; padding: 12px 14px; margin: 0 0 12px; min-width: 0; }
 .cmc-envoi .grow { min-width: 0; }
 .cmc-envoi .btn { flex: none; }
+
+/* Planning : midi et soir, ajout d'une recette */
+.cmc-moment { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+.cmc-moment + .cmc-moment { border-top: 1px dashed var(--border); }
+.cmc-moment > .grow { min-width: 0; }
+.cmc-moment-nom { width: 38px; flex: none; padding-top: 12px; font-size: 13px; font-weight: 700; color: var(--primary-strong); }
+.cmc-ajouter { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; border: 0; border-radius: 12px; padding: 4px 12px; background: var(--surface-2); color: var(--primary-strong); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.cmc-ajouter svg { width: 18px; height: 18px; flex: none; }
+.cmc-ajouter-petit { background: none; padding-left: 4px; }
+.cmc-etat { color: var(--muted); }
+.cmc-repas .cmc-meta { flex-wrap: wrap; }
+.cmc-quand { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin: 6px 0; }
+.cmc-quand > * { min-width: 0; margin: 0; }
+.cmc-bas { position: sticky; bottom: 0; display: grid; gap: 8px; padding: 10px 0 calc(10px + var(--safe-b, 0px)); background: var(--surface); }
+.cmc-pas { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.cmc-pas b { min-width: 24px; text-align: center; }
+.cmc-pas .icon-btn { font-size: 20px; font-weight: 700; }
+.cmc-quand > * { align-self: start; }
+.cmc-quand .seg { margin: 0; }
+.cmc-quand .input { width: 100%; }
+@media (max-width: 599px) {
+  .cmc-envoi { flex-direction: column; align-items: stretch; }
+}
