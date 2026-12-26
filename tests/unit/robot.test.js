@@ -1,0 +1,229 @@
+// Module « Robot » : protocole, carte et règles (supabase/functions/robot/regles.js) face à un faux nuage, puis calculs de l'écran.
+const { test, before } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { FauxNuage, L, H } = require('./_robot-nuage');
+const app = require('./_app');
+
+const regles = () => import(pathToFileURL(path.join(__dirname, '..', '..', 'supabase', 'functions', 'robot', 'regles.js')).href);
+before(() => app.ready);
+const M = () => app.modules.robot;
+const plain = (o) => JSON.parse(JSON.stringify(o));
+
+async function relie() {
+  const R = await regles();
+  const faux = new FauxNuage();
+  const nuage = new R.Nuage({ fetch: faux.fetch });
+  await nuage.connexion(faux.email, faux.mdp);
+  const [robot] = await nuage.appareils();
+  return { R, faux, nuage, robot };
+}
+
+test('connexion : une seule tentative, mot de passe faux signalé, robot retrouvé', async () => {
+  const { R, faux, robot } = await relie();
+  assert.deepEqual(robot, { did: '555', modele: 'dreame.vacuum.r2338a', nom: 'Robot', version: '4.3.9_1400', hote: '10000', uid: 'U1', enLigne: true });
+  const n = faux.connexions;
+  await assert.rejects(new R.Nuage({ fetch: faux.fetch }).connexion(faux.email, 'faux'), (e) => e.type === 'identifiants');
+  assert.equal(faux.connexions, n + 1, 'pas de nouvel essai : le compte se bloquerait');
+  assert.equal(R.hoteDe('10000.mt.eu.iot.dreame.tech:19973'), '10000');
+  assert.equal(R.hoteDe('../x'), '10000');
+});
+
+test('jetons : renouvelés avant l\'échéance, repris si un autre appel les a changés, sinon reconnexion', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  let gardes = null;
+  nuage.auRenouvellement = async (j) => { gardes = j; };
+  nuage.jetons.expire = Date.now();
+  await nuage.cache(robot, ['3.1']);
+  assert.equal(gardes.renouvellement, faux.renouvellement);
+  const bons = { ...nuage.jetons };
+  nuage.jetons = { ...bons, renouvellement: 'perime', expire: 0 };
+  nuage.relire = async () => bons;
+  assert.equal((await nuage.cache(robot, ['3.1']))['3.1'], 100);
+  nuage.jetons = { ...bons, renouvellement: 'perime', expire: 0 };
+  nuage.relire = async () => null;
+  await assert.rejects(nuage.cache(robot, ['3.1']), (e) => e instanceof R.ErreurRobot && e.type === 'auth');
+});
+
+test('carte : chiffrée, pièces nommées, position, murs et réglages par pièce', async () => {
+  const { nuage, robot, R } = await relie();
+  const c = await nuage.carte(robot);
+  assert.equal(c.id, 7);
+  assert.deepEqual(c.pieces.map((p) => p.nom), ['Salon', 'Cuisine', 'Chambre principale', 'Salle d\'eau']);
+  assert.equal(c.pieces[0].m2, 18);
+  let n = 0; for (let i = 1; i < c.px.length; i += 2) n += c.px[i];
+  assert.equal(n, L * H, 'l\'image compressée couvre toute la grille');
+  assert.ok(c.px.includes(R.MUR));
+  assert.deepEqual(c.interdits, [[-1000, -1500, 0, -500]]);
+  assert.deepEqual([c.robot.x, c.base.x], [-3700, -3700]);
+  assert.deepEqual(c.reglages[4], [2, 27, 2, 4, 1, 2]);
+  assert.equal(R.decoderCarte('pas une carte'), null);
+  const e = await nuage.cartes(robot);
+  assert.equal(e.length, 1); assert.equal(e[0].nom, 'Rez-de-chaussée'); assert.ok(e[0].courante);
+});
+
+test('trajet : segments relatifs et absolus', async () => {
+  const R = await regles();
+  assert.deepEqual(R.lireTrace('S100,100L10,0L0,5M50,50W1,1l2,2'), [[100, 100, 110, 100, 110, 105], [1, 1, 2, 2]]);
+});
+
+test('un mode différent par pièce : aspirer le salon, aspirer et laver la cuisine', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  const r = await R.lancer(nuage, robot, { type: 'pieces', pieces: [{ id: 1, mode: 'aspirer', aspiration: 2, eau: 1, passages: 1, trajet: 1 }, { id: 2, mode: 'les_deux', aspiration: 1, eau: 3, passages: 2, trajet: 3 }] });
+  assert.deepEqual(r, { confirme: true });
+  const a = faux.actions().filter(([n]) => n !== '6.1');
+  assert.deepEqual(a[0], ['ecrire', { '4.50': '{"k":"SmartHost","v":0}' }], 'le mode automatique est coupé, sinon il ignore les réglages');
+  assert.deepEqual(a[1], ['ecrire', { 4.26: 1 }]);
+  assert.equal(a[2][0], '6.2');
+  assert.deepEqual(JSON.parse(a[2][1][0].value).customeClean, [[1, 2, 5, 1, 0, 1], [2, 1, 27, 2, 2, 3], [3, 0, 5, 1, 0, 1], [4, 2, 27, 2, 1, 2]], 'toutes les pièces, les autres inchangées');
+  assert.equal(a[3][0], '4.1');
+  assert.deepEqual(a[3][1], [{ piid: 1, value: 18 }, { piid: 10, value: '{"selects":[[1,1,2,1,1],[2,2,1,3,1]]}' }]);
+  assert.equal(a.length, 4);
+});
+
+test('rien ne démarre si les réglages ne sont pas confirmés ; un départ sans réponse n\'est pas renvoyé', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  const demande = { type: 'pieces', pieces: [{ id: 2, mode: 'laver' }] };
+  faux.muet.add('6.2');
+  await assert.rejects(R.lancer(nuage, robot, demande), /rien n'a été lancé/);
+  assert.ok(!faux.actions().some(([n]) => n === '4.1'));
+  faux.muet.clear(); faux.muet.add('4.1'); faux.appels = [];
+  assert.deepEqual(await R.lancer(nuage, robot, demande), { confirme: false });
+  assert.equal(faux.actions().filter(([n]) => n === '4.1').length, 1);
+});
+
+test('zones et logement entier : réglages généraux, autres bits du mode conservés', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  faux.props['4.26'] = 1;
+  await R.lancer(nuage, robot, { type: 'zones', zones: [[1000, 900, 0, 0]], mode: 'laver', aspiration: 0, eau: 3, passages: 2 });
+  let a = faux.actions();
+  assert.deepEqual(a[1], ['ecrire', { 4.4: 0, 4.23: (16 << 16) | (20 << 8) | 1, 28.1: 27, 4.26: 0 }]);
+  assert.deepEqual(JSON.parse(a[2][1][1].value), { areas: [[0, 0, 1000, 900, 2, 0, 3]] });
+  await assert.rejects(R.lancer(nuage, robot, { type: 'tout', mode: 'auto' }), /déjà en cours/);
+  faux.props['4.7'] = 0; faux.appels = [];
+  await R.lancer(nuage, robot, { type: 'tout', mode: 'auto' });
+  a = faux.actions();
+  assert.deepEqual(a, [['ecrire', { '4.50': '{"k":"SmartHost","v":1}' }], ['2.1', []]]);
+  faux.props['4.7'] = 0; faux.props['3.1'] = 9;
+  await assert.rejects(R.lancer(nuage, robot, { type: 'tout', mode: 'aspirer' }), /Batterie/);
+});
+
+test('demandes invalides refusées', async () => {
+  const R = await regles();
+  for (const n of [null, { type: 'pieces', pieces: [] }, { type: 'pieces', pieces: [{ id: 1, mode: 'x' }] }, { type: 'pieces', pieces: [{ id: 1, mode: 'laver' }, { id: 1, mode: 'laver' }] }, { type: 'zones', mode: 'laver', zones: [[0, 0, 50, 900]] }, { type: 'tout', mode: 'constructor' }]) assert.throws(() => R.validerNettoyage(n), R.ErreurRobot);
+  const carte = { pieces: [{ id: 1 }] };
+  assert.throws(() => R.reglagesPieces(carte, [{ id: 9, mode: 'laver' }]), /n'existe plus/);
+  assert.deepEqual(R.reglagesPieces(carte, [{ id: 1, mode: 'laver', aspiration: 1, eau: 2, passages: 1, trajet: 2 }], { humidite: false, trajet: true }), [[1, 1, 3, 1, 1, 0x22]]);
+});
+
+test('commandes simples et commandes inconnues', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  await R.commander(nuage, robot, 'secher');
+  await R.commander(nuage, robot, 'usure', 'filtre');
+  assert.deepEqual(faux.actions(), [['4.4', [{ piid: 10, value: '3,1' }]], ['11.1', []]]);
+  await assert.rejects(R.commander(nuage, robot, 'toString'), /inconnue/);
+  await assert.rejects(R.commander(nuage, robot, 'effacer', 12), /inconnue/, 'une brosse bloquée ne s\'efface pas à distance');
+});
+
+test('état, alertes et notifications', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  const lire = async () => R.lireEtat(await nuage.cache(robot, R.CLES_ETAT));
+  const repos = await lire();
+  assert.equal(repos.libelle, 'Chargé, à la base'); assert.equal(repos.batterie, 100); assert.equal(repos.global.mode, 'aspirer'); assert.deepEqual(repos.alertes, []);
+  await R.lancer(nuage, robot, { type: 'tout', mode: 'auto' });
+  const actif = await lire();
+  assert.ok(actif.tache); assert.equal(actif.progres, 22);
+  Object.assign(faux.props, { 2.2: 12, 2.1: 4, 27.2: 1 });
+  const panne = await lire();
+  assert.equal(panne.erreur.titre, 'Brosse principale bloquée');
+  assert.deepEqual(R.nouveautes(actif, panne).map((x) => x.cle), ['e12', 'sale']);
+  assert.deepEqual(R.nouveautes(panne, panne), []);
+  Object.assign(faux.props, { 2.2: 0, 2.1: 6, 27.2: 0, 4.7: 0 });
+  assert.deepEqual(R.nouveautes(actif, await lire()).map((x) => x.type), ['robot_fini']);
+  assert.deepEqual(R.nouveautes(null, panne), []);
+});
+
+test('réglages : seuls ceux du robot, valeurs contrôlées, heures calmes, usure, programmes du robot', async () => {
+  const { R, nuage, robot } = await relie();
+  const p = await nuage.lire(robot, R.CLES_REGLAGES);
+  const l = R.lireReglages(p);
+  assert.equal(l.liste.find((x) => x.cle === 'eauChaude').valeur, 1);
+  assert.deepEqual(l.calme, { actif: true, debut: '22:00', fin: '08:00' });
+  assert.deepEqual(R.lireReglages({}).liste, []);
+  assert.deepEqual(R.ecritureReglage('eauChaude', 0, p), { '4.50': '{"k":"HotWash","v":0}' });
+  assert.throws(() => R.ecritureReglage('volume', 101, p));
+  assert.throws(() => R.ecritureReglage('constructor', 1, p));
+  assert.equal(JSON.parse(R.ecritureCalme({ actif: false, debut: '21:00', fin: '07:30' }, p)['5.4'])[0].st, '21:00');
+  assert.deepEqual(R.lireUsure(p).find((x) => x.cle === 'filtre'), { cle: 'filtre', nom: 'Filtre', pct: 12, heures: 18 });
+  assert.deepEqual(R.lireProgrammesRobot(p['8.2']), [{ id: '3', actif: true, heure: '09:30', jours: [0, 4], repete: true }]);
+  const h = await nuage.historique(robot);
+  assert.deepEqual(h[0], { debut: 1766700000000, minutes: 48, m2: 52, fini: true }); assert.equal(h[1].fini, false);
+});
+
+test('carte modifiée : nom d\'une pièce, zones interdites', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  await nuage.majCarte(robot, R.ecritureNom(await nuage.carte(robot), 3, 'Chambre Élise'));
+  assert.deepEqual((await nuage.carte(robot)).pieces.map((p) => p.nom).slice(2), ['Chambre Élise', 'Salle d\'eau']);
+  assert.deepEqual(R.ecritureInterdits({ murs: [[0, 0, 500, 0]], interdits: [[500, 500, 0, 0]], sansSerpillere: [] }), { vw: { line: [[0, 0, 500, 0]], rect: [[0, 0, 500, 500]], mop: [] } });
+  assert.throws(() => R.ecritureInterdits({ murs: [[0, 0, 5, 0]] }));
+  assert.ok(faux);
+});
+
+test('programmes : heure de Paris, jour, une seule fois, passage de minuit', async () => {
+  const R = await regles();
+  const lundi9h02 = new Date('2026-12-28T08:02:00Z');
+  const p = { actif: true, heure: '09:00', jours: [0], dernier_le: null };
+  assert.ok(R.programmeDu(p, lundi9h02));
+  assert.ok(!R.programmeDu({ ...p, actif: false }, lundi9h02));
+  assert.ok(!R.programmeDu({ ...p, jours: [1] }, lundi9h02));
+  assert.ok(!R.programmeDu({ ...p, dernier_le: '2026-12-28T08:00:30Z' }, lundi9h02));
+  assert.ok(!R.programmeDu(p, new Date('2026-12-28T07:59:00Z')));
+  assert.ok(!R.programmeDu(p, new Date('2026-12-28T08:15:00Z')));
+  assert.ok(R.programmeDu({ ...p, heure: '23:58', jours: [6] }, new Date('2026-12-27T23:01:00Z')), 'dimanche 23 h 58, vu lundi à 0 h 01');
+  assert.ok(R.programmeDu(p, new Date('2027-06-28T07:02:00Z')), 'heure d\'été');
+});
+
+// --- Écran (src/js/modules/robot.js) ---
+test('écran : résumés d\'un nettoyage et d\'un horaire', () => {
+  const pieces = [{ id: 1, nom: 'Salon' }, { id: 2, nom: 'Cuisine' }];
+  assert.equal(M().resumeNettoyage({ type: 'pieces', pieces: [{ id: 1, mode: 'aspirer' }, { id: 2, mode: 'les_deux' }] }, pieces), 'Aspirer : Salon · Aspirer et laver : Cuisine');
+  assert.equal(M().resumeReglage({ mode: 'les_deux', aspiration: 2, eau: 3, passages: 2, trajet: 1 }), 'Aspirer et laver · fort · eau : beaucoup · 2 passages');
+  assert.equal(M().resumeHoraire({ heure: '09:30', jours: [4, 0] }), 'Lun, ven à 9 h 30');
+  assert.equal(M().resumeHoraire({ heure: null, jours: [] }), 'Sans horaire');
+});
+
+test('écran : réglage lu sur la carte puis renvoyé à l\'identique au robot', async () => {
+  const R = await regles();
+  const lu = [2, 27, 2, 4, 1, 2];
+  const r = plain(M().reglageRobot(lu));
+  assert.deepEqual(r, { mode: 'laver', aspiration: 2, eau: 3, passages: 2, trajet: 2 });
+  assert.deepEqual(R.reglagesPieces({ pieces: [{ id: 4 }], reglages: { 4: lu } }, [{ id: 4, ...r }]), [[4, 2, 27, 2, 1, 2]]);
+  assert.equal(M().reglageRobot(undefined), null);
+});
+
+test('écran : un doigt sur la carte retrouve la bonne pièce, quelle que soit l\'orientation', async () => {
+  const { nuage, robot } = await relie();
+  const c = await nuage.carte(robot);
+  const grille = M().developper(c);
+  for (const rotation of [0, 90, 180, 270]) {
+    const g = M().geometrie({ ...c, rotation });
+    for (const p of c.pieces) {
+      const [a, b] = g.vers(p.x, p.y);
+      assert.ok(a > 0 && b > 0 && a < g.l && b < g.h);
+      const [x, y] = g.depuis(a, b);
+      assert.ok(Math.abs(x - p.x) <= 1 && Math.abs(y - p.y) <= 1, `aller-retour à ${rotation}°`);
+      assert.equal(M().pieceEn(c, grille, x, y), p.id);
+    }
+  }
+  assert.equal(M().pieceEn(c, grille, 99999, 0), null);
+});
+
+test('écran : demande envoyée, acceptée par les règles du serveur', async () => {
+  const R = await regles();
+  const g = { mode: 'auto', aspiration: 1, eau: 2, passages: 1, trajet: 1 };
+  const d = plain(M().demandeActuelle('pieces', { 1: { ...g, mode: 'aspirer' }, 2: { ...g, mode: 'les_deux' } }, [], g));
+  assert.deepEqual(R.validerNettoyage(d).pieces.map((p) => [p.id, p.mode]), [[1, 'aspirer'], [2, 'les_deux']]);
+  assert.equal(R.validerNettoyage(plain(M().demandeActuelle('zones', {}, [[0, 0, 900, 900]], g))).mode, 'aspirer');
+  assert.equal(R.validerNettoyage(plain(M().demandeActuelle('tout', {}, [], g))).mode, 'auto');
+});
