@@ -8,14 +8,14 @@
 const FRACTIONS = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3 };
 const NOMBRE = '(?:\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?(?:[ \\u00a0]?[½¼¾⅓⅔])?|[½¼¾⅓⅔])';
 const UNITES = [
-  ['g', 'g(?:rammes?)?'], ['kg', 'kg'], ['ml', 'ml'], ['cl', 'cl'], ['l', 'l(?:itres?)?'],
-  ['c.c.', 'c\\.?\\s?(?:à\\s)?c\\.|cc|càc|cuill(?:ère|\\.)s? à café'], ['c.s.', 'c\\.?\\s?(?:à\\s)?s\\.|càs|cuill(?:ère|\\.)s? à soupe'], ['pincée', 'pincées?'],
+  ['g', 'g(?:r(?:ammes?)?)?\\.?'], ['kg', 'kg'], ['ml', 'ml'], ['cl', 'cl'], ['l', 'l(?:itres?)?'],
+  ['c.c.', 'c\\.?\\s?(?:à\\s)?c\\.|c\\.\\s?c|cc|càc|cac|cuill(?:ère|\\.)s? à café'], ['c.s.', 'c\\.?\\s?(?:à\\s)?s\\.|c\\.\\s?s|cs|càs|cas|cuill(?:ère|\\.)s? à soupe'], ['pincée', 'pincées?'],
 ];
-const RE_MENTION = new RegExp(`(${NOMBRE})\\s*(?:(${UNITES.map((u) => u[1]).join('|')})(?![\\wà-ÿ])\\s*)?(?:de\\s+la\\s+|de\\s+l['’]|du\\s+|de\\s+|d['’]\\s*)?([a-zà-ÿœ][^\\d½¼¾⅓⅔|,;.:()]*)?(?:\\((?:environ\\s+)?(${NOMBRE})\\s*g\\b)?`, 'gi');
+const RE_MENTION = new RegExp(`(${NOMBRE})\\s*(?:(${UNITES.map((u) => u[1]).join('|')})(?![\\wà-ÿ])\\s*)?(?:de\\s+la\\s+|de\\s+l['’]|des\\s+|du\\s+|de\\s+|d['’]\\s*|d\\s+|la\\s+)?([a-zà-ÿœ][^\\d½¼¾⅓⅔|,;.:()]*)?(?:\\((?:environ\\s+)?(${NOMBRE})\\s*g\\b)?`, 'gi');
 // Ce qui suit le nom dans la phrase, et n'en fait pas partie.
 const FIN = /\s+(?:et|puis|pendant|durant|environ|ensemble|finement|grossièrement|dans|sur|avec|en|à|au|aux|très|chauds?|chaudes?|froids?|froides?|préparé|sous|pour|par|le|la|les|l['’]|coup[ée]+e?s?|jusqu['’].*|ou|soigneusement|sans|selon|est|sont|d['’]environ|de côté|d['’]épaisseur|si)(?=\s|$|['’]).*$/i;
 // Quantités qui ne sont pas des ingrédients (durées, tailles, températures, touches du robot).
-const PAS_INGREDIENT = /^(?:cm|mm|min(?:utes?)?|sec(?:ondes?)?|s|h|heures?|°|degrés?|fois|côtés?|x|%|w|personnes?|portions?|étapes?|parts?|parties|moitiés?|boulettes|jours?|nuit|vit(?:esse)?|tours?|saladiers?|assiettes?|plats?|bols?|récipients?|m\b|th\b)(?![a-zà-ÿ-])/i;
+const PAS_INGREDIENT = /^(?:cm|mm|min(?:utes?)?|sec(?:ondes?)?|s|h|heures?|°|degrés?|fois|côtés?|x|%|w|personnes?|portions?|étapes?|parts?|parties|moitiés?|boulettes|jours?|nuit|vit(?:esse)?|tours?|saladiers?|assiettes?|plats?|bols?|récipients?|suffisent|suffit|m\b|th\b)(?![a-zà-ÿ-])/i;
 
 export function nombre(t) {
   const s = String(t ?? '').replace(/(\d)[ \u00a0\u202f](\d{3})(?!\d)/g, '$1$2').replace(',', '.').trim();
