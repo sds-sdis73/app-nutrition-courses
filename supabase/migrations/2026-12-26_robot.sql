@@ -21,9 +21,12 @@ create table if not exists public.robot_connexions (
   details_le timestamptz,
   carte jsonb,
   carte_le timestamptz,
+  suivi jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- suivi : dates du dernier ménage de chaque pièce, tenues par la fonction robot (ligne utile si la table existait déjà).
+alter table public.robot_connexions add column if not exists suivi jsonb;
 alter table public.robot_connexions enable row level security;
 drop policy if exists "foyer_lecture" on public.robot_connexions;
 create policy "foyer_lecture" on public.robot_connexions for select to authenticated using (foyer_id = (select mon_foyer()));

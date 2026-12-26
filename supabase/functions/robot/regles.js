@@ -337,6 +337,10 @@ const commutateurs = (v) => { const l = enObjet(v); return Array.isArray(l) ? Ob
 // Tâche en cours : 4.7 vaut 0 quand tout est fini, 11 quand seul le retour à la base est en pause.
 export const enTache = (p) => { const t = Number(p['4.7'] ?? 0); return (t > 0 && t !== 11) || Number(p['4.17']) === 1; };
 
+// Ce que fait la tâche en cours, pause et retours compris ; null pour une cartographie ou un point isolé.
+const GENRES = { tout: [1, 6, 12, 15, 16, 31], zones: [2, 7, 14, 18], pieces: [3, 8, 13, 17] };
+const genreDe = (t) => Object.keys(GENRES).find((g) => GENRES[g].includes(Number(t))) || null;
+
 // Propriétés brutes → état lisible par l'appli.
 export function lireEtat(p) {
   const code = Number(p['2.1'] ?? -1);
@@ -362,6 +366,7 @@ export function lireEtat(p) {
   const humidite = p['28.1'] != null ? Number(p['28.1']) : null;
   return {
     code, libelle, phase, tache, erreur, alertes,
+    genre: tache ? genreDe(p['4.7']) : null,
     pause: phase === 'pause' || (tache && phase === 'erreur'),
     batterie: p['3.1'] ?? null, charge: [1].includes(Number(p['3.2'])), aLaBase: [1, 3].includes(Number(p['3.2'])) || lavage === 1 || lavage === 2,
     minutes: p['4.2'] ?? null, m2: p['4.3'] ?? null, progres: tache ? p['4.63'] ?? null : null, sechage: lavage === 2, lavage: lavage === 1, sechageProgres: lavage === 2 ? p['4.64'] ?? null : null,
@@ -671,6 +676,88 @@ export async function cartographier(nuage, robot) {
     if (e.type === 'incertain') return { confirme: false };
     throw e;
   }
+}
+
+// --- Suivi par pièce ----------------------------------------------------------------
+// suivi : { depuis, encours, passages: [{ le, fini, pieces: [[id, mode]], m2, minutes, carte }], cartes: { [carte]: { [pièce]: { aspire, lave, jours } } } }
+// Une pièce n'est comptée que si l'historique du robot dit que le ménage est allé au bout. Les zones dessinées ne comptent pour aucune pièce.
+export const JOURS_RETARD = 7; // sans choix du foyer
+export const DELAIS_PIECE = [0, 2, 3, 5, 7, 14, 30]; // 0 : jamais en retard
+const MIN = 60e3, JOUR = 1440 * MIN;
+const vide = (t) => ({ depuis: new Date(t).toISOString(), encours: null, passages: [], cartes: {} });
+const uniforme = (carte, mode) => carte.pieces.map((p) => [p.id, mode]);
+
+// Ménage lancé par Tribu : les pièces et leurs modes sont connus.
+export function suiviDepart(suivi, nettoyage, carte, t = Date.now()) {
+  const n = nettoyage;
+  const pieces = n.type === 'pieces' ? n.pieces.map((p) => [p.id, p.mode]) : n.type === 'zones' ? [] : carte?.pieces ? uniforme(carte, n.mode === 'auto' ? 'les_deux' : n.mode) : null;
+  return { ...(suivi || vide(t)), encours: { debut: t, vu: false, progres: 0, pieces, carte: n.carte ?? carte?.id ?? null } };
+}
+// À chaque lecture de l'état → { suivi, besoin } ; besoin : 'pieces' (lire la carte), 'historique' (ménage fini) ou null.
+export function suiviEtat(suivi, etat, t = Date.now()) {
+  let s = suivi || vide(t), e = s.encours;
+  if (etat.tache) {
+    if ((!e || e.fin) && etat.genre) e = { debut: t - (Number(etat.minutes) || 0) * MIN, vu: true, progres: 0, genre: etat.genre, pieces: etat.genre === 'zones' ? [] : null, carte: null };
+    else if (e && !e.fin) e = { ...e, vu: true, progres: Math.max(e.progres, Number(etat.progres) || 0) };
+  } else if (e && !e.fin && (e.vu || t - e.debut > 20 * MIN)) e = { ...e, fin: t };
+  if (e !== s.encours) s = { ...s, encours: e };
+  return { suivi: s, besoin: e?.fin ? (!e.lu || t - e.lu >= MIN ? 'historique' : null) : e?.vu && !e.pieces ? 'pieces' : null };
+}
+// Ménage lancé depuis Dreamehome ou par le bouton du robot : pièces actives lues sur la carte.
+export function suiviPieces(suivi, carte, global) {
+  const e = suivi.encours;
+  const mode = MODES.includes(global?.mode) ? global.mode : 'les_deux';
+  const modeDe = (id) => (global?.parPiece && ['aspirer', 'laver', 'les_deux'][carte.reglages?.[id]?.[4]]) || mode;
+  const ids = e.genre === 'pieces' ? carte.actives : carte.pieces.map((p) => p.id);
+  return ids.length ? { ...suivi, encours: { ...e, pieces: ids.map((id) => [id, modeDe(id)]), carte: carte.id } } : suivi;
+}
+// Fin d'un ménage, vérifiée dans l'historique du robot (qui peut mettre quelques minutes à l'écrire).
+export function suiviFin(suivi, historique, t = Date.now()) {
+  const { encours: e, ...reste } = suivi;
+  const dernier = suivi.passages[0] ? Date.parse(suivi.passages[0].le) : 0; // un ménage déjà noté ne sert pas deux fois
+  const h = historique.find((x) => x.debut > dernier && x.debut >= e.debut - 10 * MIN && x.debut <= e.fin);
+  if (!h && t - e.fin < 20 * MIN) return { ...suivi, encours: { ...e, lu: t } };
+  if (!h && !e.vu) return { ...reste, encours: null }; // le robot n'est jamais parti
+  const fini = h?.fini ?? e.progres >= 95;
+  const le = new Date(h?.debut ?? e.debut).toISOString();
+  const s = { ...reste, encours: null, passages: [{ le, fini, pieces: e.pieces || [], m2: h?.m2 ?? null, minutes: h?.minutes ?? null, carte: e.carte }, ...suivi.passages].slice(0, 60) };
+  if (!fini || e.carte == null || !e.pieces?.length) return s;
+  const c = { ...s.cartes[e.carte] };
+  for (const [id, mode] of e.pieces) c[id] = { ...c[id], ...(mode !== 'laver' ? { aspire: le } : {}), ...(mode !== 'aspirer' ? { lave: le } : {}) };
+  return { ...s, cartes: { ...s.cartes, [e.carte]: c } };
+}
+export function suiviDelai(suivi, carte, id, jours, t = Date.now()) {
+  if (!DELAIS_PIECE.includes(Number(jours))) throw new ErreurRobot('Délai invalide.');
+  const p = pieceDe(carte, id), s = suivi || vide(t), c = s.cartes[carte.id] || {};
+  return { ...s, cartes: { ...s.cartes, [carte.id]: { ...c, [p.id]: { ...c[p.id], jours: Number(jours) } } } };
+}
+// Pièces dont le numéro a changé de sens (coupées, réunies), ou carte entière : leurs dates ne valent plus rien.
+export function suiviOublier(suivi, carteId, ids = null) {
+  if (!suivi?.cartes?.[carteId]) return suivi;
+  const cartes = { ...suivi.cartes };
+  if (ids) cartes[carteId] = Object.fromEntries(Object.entries(cartes[carteId]).filter(([id]) => !ids.includes(Number(id)))); else delete cartes[carteId];
+  return { ...suivi, cartes };
+}
+// → [{ id, nom, jours }] : pièces à faire, la plus ancienne d'abord. Sans ménage connu, on compte depuis le début du suivi.
+export function piecesEnRetard(suivi, carte, t = Date.now()) {
+  if (!suivi || !carte) return [];
+  return carte.pieces.map((p) => {
+    const x = suivi.cartes[carte.id]?.[p.id] || {};
+    const der = Math.max(Date.parse(x.aspire || suivi.depuis), Date.parse(x.lave || suivi.depuis));
+    return { id: p.id, nom: p.nom, jours: Math.floor((t - der) / JOUR), seuil: x.jours ?? JOURS_RETARD };
+  }).filter((p) => p.seuil && p.jours >= p.seuil).sort((a, b) => b.jours - a.jours).map(({ seuil: _s, ...p }) => p);
+}
+// Bilan du dimanche 18 h, ou null s'il n'y a rien à dire.
+export const heureBilan = (d = new Date()) => { const { jour, minutes } = heureParis(d); return jour === 6 && minutes >= 1080 && minutes < 1095; };
+export function bilanSemaine(suivi, carte, t = Date.now()) {
+  if (!suivi) return null;
+  const l = suivi.passages.filter((p) => t - Date.parse(p.le) < 7 * JOUR);
+  const retard = piecesEnRetard(suivi, carte, t);
+  if (!l.length && !retard.length) return null;
+  const n = l.filter((p) => p.fini).length, m2 = l.reduce((a, p) => a + (p.m2 || 0), 0), coupes = l.length - n;
+  const phrases = [`${n} ménage${n > 1 ? 's' : ''} terminé${n > 1 ? 's' : ''}${m2 ? `, ${m2} m²` : ''}${coupes ? `, ${coupes} interrompu${coupes > 1 ? 's' : ''}` : ''}.`];
+  phrases.push(retard.length ? `À faire : ${retard.map((p) => `${p.nom} (${p.jours} j)`).join(', ')}.` : 'Toutes les pièces sont à jour.');
+  return { cle: 'bilan', type: 'robot_bilan', titre: 'Robot : bilan de la semaine', corps: phrases.join(' ') };
 }
 
 // --- Pilotage manuel ----------------------------------------------------------------

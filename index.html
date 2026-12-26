@@ -1741,6 +1741,8 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 
 .rb-coupe { stroke: #2B2620; stroke-width: calc(var(--e) * 1.4); stroke-dasharray: calc(var(--e) * 3) calc(var(--e) * 2); stroke-linecap: round; }
 
+.rb-retard { background: #F6D9C9; color: #6B2A10; border-radius: 99px; padding: 2px 9px; white-space: nowrap; }
+
 /* Pilotage manuel */
 .rb-manette { display: grid; grid-template: "g a d" 84px "g b d" 84px / 1fr 1fr 1fr; gap: 10px; max-width: 340px; width: 100%; margin: 4px auto; }
 .rb-manette .btn { height: 100%; font-size: 30px; padding: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -10042,6 +10044,22 @@ function resumeHoraire(p) {
   const jours = s === '0123456' ? 'Tous les jours' : s === '01234' ? 'En semaine' : s === '56' ? 'Le week-end' : j.map((x) => JOURS_LONGS[x].slice(0, 3)).join(', ');
   return `${jours.charAt(0).toUpperCase()}${jours.slice(1)} à ${p.heure.slice(0, 5).replace(/^0/, '').replace(':', ' h ')}`;
 }
+// Suivi par pièce : dates connues et retard (même calcul que piecesEnRetard côté serveur, vérifié par les tests).
+const DELAIS = [[2, '2 jours'], [3, '3 jours'], [5, '5 jours'], [7, '7 jours'], [14, '14 jours'], [30, '30 jours'], [0, 'Pas de rappel']];
+function suiviPieces(suivi, c, t = Date.now()) {
+  if (!suivi || !c) return [];
+  return c.pieces.map((p) => {
+    const x = suivi.cartes[c.id]?.[p.id] || {};
+    const der = Math.max(Date.parse(x.aspire || suivi.depuis), Date.parse(x.lave || suivi.depuis));
+    const seuil = x.jours ?? 7, jours = Math.floor((t - der) / 864e5);
+    return { id: p.id, nom: p.nom, aspire: x.aspire || null, lave: x.lave || null, seuil, jours, retard: !!seuil && jours >= seuil };
+  });
+}
+function ilYA(iso, t = Date.now()) {
+  const minuit = (x) => { const d = new Date(x); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const j = Math.round((minuit(t) - minuit(iso)) / 864e5);
+  return j <= 0 ? 'aujourd\'hui' : j === 1 ? 'hier' : `il y a ${j} jours`;
+}
 // Géométrie : millimètres du robot (y vers le haut) ↔ cases de l'image affichée (rognée, tournée par quarts de tour).
 function geometrie(c, marge = 3) {
   let gx0 = Infinity, gy0 = Infinity, gx1 = -1, gy1 = -1, i = 0;
@@ -10099,7 +10117,7 @@ const enregistrer = () => cache.set('donnees', { cx, carte, carteLe, programmes 
 async function charger(force, { horsLigne } = {}) {
   ({ cx, carte, carteLe, programmes } = cache.get('donnees', { cx: null, carte: null, carteLe: null, programmes: [] }));
   if (horsLigne || !navigator.onLine) return;
-  const { data, error } = await db.from('robot_connexions').select('nom, modele, version, statut, appareils, etat, etat_le, details, details_le, carte_le, updated_at').eq('foyer_id', foyer()).maybeSingle();
+  const { data, error } = await db.from('robot_connexions').select('nom, modele, version, statut, appareils, etat, etat_le, details, details_le, carte_le, suivi, updated_at').eq('foyer_id', foyer()).maybeSingle();
   if (error) { if (absente(error)) { cx = null; return; } throw error; }
   cx = data || null;
   if (!cx) { carte = null; programmes = []; enregistrer(); return; }
@@ -10366,13 +10384,25 @@ function blocProgrammes() {
       <ul class="rb-liste">${robot.map((p) => `<li class="row"><span class="grow">${esc(resumeHoraire(p))}${p.actif ? '' : ' (désactivé)'}</span><button class="btn small" data-act="robot-prog-robot-suppr" data-id="${esc(p.id)}">Supprimer</button></li>`).join('')}</ul></section>` : ''}`;
 }
 
+function blocSuivi() {
+  const l = suiviPieces(cx.suivi, carte);
+  const retard = l.filter((p) => p.retard);
+  const passages = (cx.suivi?.passages || []).filter((p) => Date.now() - Date.parse(p.le) < 7 * 864e5);
+  const finis = passages.filter((p) => p.fini), m2 = passages.reduce((a, p) => a + (p.m2 || 0), 0);
+  return `<section class="card rb-bloc"><h3 class="rb-titre">Suivi par pièce</h3>
+    ${l.length ? `<p class="small">Sur 7 jours : ${finis.length} ménage${finis.length > 1 ? 's' : ''} terminé${finis.length > 1 ? 's' : ''}${m2 ? `, ${m2} m²` : ''}${passages.length > finis.length ? `, ${passages.length - finis.length} interrompu${passages.length - finis.length > 1 ? 's' : ''}` : ''}.</p>
+      <ul class="rb-liste">${l.map((p) => `<li class="rb-reglage"><span><b>${esc(p.nom)}</b>${p.retard ? ' <span class="rb-retard small">à faire</span>' : ''}<br><span class="small muted">${p.aspire || p.lave ? `${p.aspire ? `Aspiration ${ilYA(p.aspire)}` : 'Pas encore d\'aspiration'} · ${p.lave ? `lavage ${ilYA(p.lave)}` : 'pas encore de lavage'}` : 'Aucun ménage noté'}</span></span>
+        <select class="input" data-robot-delai="${p.id}" aria-label="Rappel pour ${esc(p.nom)}">${DELAIS.map(([v, t]) => `<option value="${v}" ${v === p.seuil ? 'selected' : ''}>${t}</option>`).join('')}</select></li>`).join('')}</ul>
+      ${retard.length ? `<button class="btn primary block" data-act="robot-retards">Choisir les pièces à faire (${retard.length})</button>` : ''}
+      <p class="small muted">Une pièce est comptée quand le ménage va au bout, même lancé depuis Dreamehome. Les zones tracées ne comptent pas. Bilan envoyé le dimanche à 18 h.</p>` : '<p class="small muted">Le suivi commence au prochain relevé du robot.</p>'}</section>`;
+}
 function blocEntretien() {
   const e = cx.etat || {};
   const b = (nom, texte) => `<button class="btn" data-act="robot-commande" data-nom="${nom}" ${occupe || e.tache ? 'disabled' : ''}>${texte}</button>`;
   const usure = cx.details?.usure || [];
-  return `<section class="card rb-bloc"><h3 class="rb-titre">La base</h3>
+  return `${blocSuivi()}<section class="card rb-bloc"><h3 class="rb-titre">La base</h3>
       <div class="rb-boutons rb-deux">${b('vider', 'Vider le bac')}${e.lavage ? b('laverPause', 'Arrêter le lavage') : e.code === 21 ? b('laverReprise', 'Reprendre le lavage') : b('laver', 'Laver les serpillières')}${e.sechage ? b('secherStop', 'Arrêter le séchage') : b('secher', 'Sécher les serpillières')}<button class="btn" data-act="robot-commande" data-nom="localiser" ${occupe ? 'disabled' : ''}>Faire sonner</button><button class="btn" data-act="robot-manuel" ${occupe || e.tache ? 'disabled' : ''}>Piloter à la main</button></div></section>
-    <section class="card rb-bloc"><h3 class="rb-titre">Usure des pièces</h3>
+    <section class="card rb-bloc"><h3 class="rb-titre">Usure du robot</h3>
       ${usure.length ? `<ul class="rb-liste">${usure.map((u) => `<li class="rb-usure"><div class="row"><span class="grow"><b>${esc(u.nom)}</b></span><span class="small ${u.pct <= 10 ? 'rb-alerte' : 'muted'}">${u.pct} %${u.heures ? ` · ${u.heures} h restantes` : ''}</span></div><div class="rb-progres"><i class="${u.pct <= 10 ? 'bas' : ''}" style="width:${Math.min(100, u.pct)}%"></i></div>
         <button class="btn small" data-act="robot-usure" data-cle="${u.cle}" data-nom="${esc(u.nom)}">${u.cle === 'capteurs' ? 'Je les ai essuyés' : 'Je l\'ai remplacé'}</button></li>`).join('')}</ul>` : '<p class="small muted">Lecture en cours…</p>'}</section>
     <section class="card rb-bloc"><h3 class="rb-titre">Derniers ménages</h3>
@@ -10417,12 +10447,14 @@ function carteAccueil() {
   setTimeout(relire, 0);
   const e = cx.etat;
   const premiere = e?.erreur || e?.alertes?.[0];
+  const retard = suiviPieces(cx.suivi, carte).filter((p) => p.retard).map((p) => p.nom);
   return `<section class="card acc-carte acc-d-robot" data-acc-robot>
     <button class="acc-tete" data-act="tab" data-tab="robot"><span class="acc-ico">${ICO}</span><h2>Robot</h2><span class="acc-voir">${ICON.next}</span></button>
     ${cx.statut !== 'ok' ? '<p class="acc-alerte">Compte Dreamehome à reconnecter</p>' : !e ? '<p class="muted">Lecture de l\'état…</p>' : `
     <p class="rb-acc-etat">${esc(e.libelle)}</p>
     <p class="small">${e.batterie != null ? `Batterie ${e.batterie} %` : ''}${e.tache && e.m2 != null ? ` · ${e.m2} m² en ${e.minutes ?? 0} min` : ''}</p>
     ${premiere ? `<p class="small acc-alerte">${esc(premiere.titre)}</p>` : ''}
+    ${retard.length && !e.tache ? `<p class="small">À faire : ${esc(retard.slice(0, 3).join(', '))}${retard.length > 3 ? ` et ${retard.length - 3} de plus` : ''}</p>` : ''}
     ${e.tache ? `<div class="row"><button class="btn small" data-act="robot-commande" data-nom="${e.pause ? 'reprendre' : 'pause'}" ${occupe ? 'disabled' : ''}>${e.pause ? 'Reprendre' : 'Pause'}</button><button class="btn small" data-act="robot-commande" data-nom="base" ${occupe ? 'disabled' : ''}>À la base</button></div>` : ''}`}
   </section>`;
 }
@@ -10579,9 +10611,10 @@ if (typeof document !== 'undefined') {
 }
 
 // --- Actions --------------------------------------------------------------------------
+const reglagePiece = (id) => reglageRobot(carte.reglages?.[id]) || { mode: 'aspirer', aspiration: 1, eau: 2, passages: 1, trajet: 1 };
 function basculer(id) {
   if (!id) return;
-  if (choix[id]) { const { [id]: _, ...reste } = choix; choix = reste; } else choix = { ...choix, [id]: reglageRobot(carte.reglages?.[id]) || { mode: 'aspirer', aspiration: 1, eau: 2, passages: 1, trajet: 1 } };
+  if (choix[id]) { const { [id]: _, ...reste } = choix; choix = reste; } else choix = { ...choix, [id]: reglagePiece(id) };
   render();
 }
 async function garderProgramme(p) {
@@ -10604,6 +10637,7 @@ Modules.register({
   notifications: [
     { type: 'robot_alerte', libelle: 'Robot : problème', description: 'Robot coincé, bac à vider, programme qui n\'a pas démarré.' },
     { type: 'robot_fini', libelle: 'Robot : ménage terminé', description: 'Quand le robot a fini.' },
+    { type: 'robot_bilan', libelle: 'Robot : bilan de la semaine', description: 'Le dimanche à 18 h : ménages faits et pièces à faire.' },
   ],
   charger,
   rendu,
@@ -10656,6 +10690,12 @@ Modules.register({
       const { murs, interdits, sansSerpillere } = edition;
       b.disabled = true; b.textContent = 'Envoi au robot…';
       if (await executer('interdits', { action: 'interdits', murs, interdits, sansSerpillere }, 'Zones enregistrées')) closeSheet(); else dessinerEdition();
+    },
+    'robot-retards': () => {
+      const l = suiviPieces(cx.suivi, carte).filter((p) => p.retard);
+      quoi = 'pieces'; choix = {}; vue = 'nettoyer'; progCharge = null;
+      for (const p of l) choix[p.id] = reglagePiece(p.id);
+      render(); window.scrollTo(0, 0);
     },
     'robot-ordre': () => {
       const o = ordrePieces(carte);
@@ -10713,12 +10753,14 @@ Modules.register({
       try { await appeler('delier'); cx = null; carte = null; choix = {}; zones = []; historique = null; enregistrer(); render(); toast('Robot délié'); } catch (e) { fail(e); }
     },
   },
-  expose: { carteAccueil, resumeReglage, resumeNettoyage, resumeHoraire, reglageRobot, geometrie, developper, pieceEn, demandeActuelle, ordrePieces },
+  expose: { carteAccueil, resumeReglage, resumeNettoyage, resumeHoraire, reglageRobot, geometrie, developper, pieceEn, demandeActuelle, ordrePieces, suiviPieces, ilYA },
 });
 
 if (typeof document !== 'undefined') {
   // Réglages : interrupteurs et listes, envoyés dès le changement.
   document.addEventListener('change', async (e) => {
+    const piece = e.target.dataset?.robotDelai;
+    if (piece) { await executer('delai', { action: 'delai', id: Number(piece), jours: Number(e.target.value) }, 'Rappel enregistré'); return; }
     const cle = e.target.dataset?.robotRegler;
     if (!cle) return;
     await executer('regler', { action: 'regler', cle, valeur: e.target.type === 'checkbox' ? Number(e.target.checked) : Number(e.target.value) }, 'Réglage enregistré');

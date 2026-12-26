@@ -297,3 +297,72 @@ test('rinçage des serpillières : règle et valeur écrites ensemble, mode cons
   assert.equal(R.ecritureReglage('frequenceLavage', 300, p)['4.23'], (16 << 16) | 2);
   assert.equal(lu({ ...p, 4.23: undefined }), undefined);
 });
+
+// --- Suivi par pièce ---
+const T0 = Date.parse('2026-12-28T09:00:00Z'), MIN = 60e3, JOUR = 1440 * MIN;
+const etatDe = (R, faux) => R.lireEtat(faux.props);
+async function menage(R, faux, nuage, robot, suivi, t, fini) {
+  let s = R.suiviEtat(suivi, etatDe(R, faux), t + 5 * MIN).suivi;
+  faux.finir(fini, t);
+  const r = R.suiviEtat(s, etatDe(R, faux), t + 40 * MIN);
+  assert.equal(r.besoin, 'historique');
+  return R.suiviFin(r.suivi, await nuage.historique(robot), t + 40 * MIN);
+}
+
+test('suivi : ménage de Tribu compté pièce par pièce selon le mode, pas s\'il est interrompu', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  const carte = await nuage.carte(robot);
+  const n = R.validerNettoyage({ type: 'pieces', carte: 7, pieces: [{ id: 1, mode: 'aspirer' }, { id: 2, mode: 'laver' }, { id: 3, mode: 'les_deux' }] });
+  await R.lancer(nuage, robot, n);
+  let s = await menage(R, faux, nuage, robot, R.suiviDepart(null, n, carte, T0), T0, 1);
+  const le = new Date(T0).toISOString();
+  assert.deepEqual(s.cartes[7], { 1: { aspire: le }, 2: { lave: le }, 3: { aspire: le, lave: le } });
+  assert.equal(s.encours, null); assert.equal(s.passages.length, 1);
+  await R.lancer(nuage, robot, { type: 'tout', mode: 'aspirer' });
+  s = await menage(R, faux, nuage, robot, R.suiviDepart(s, R.validerNettoyage({ type: 'tout', mode: 'aspirer' }), carte, T0 + JOUR), T0 + JOUR, 0);
+  assert.equal(s.cartes[7][1].aspire, le, 'interrompu : la date ne bouge pas');
+  assert.equal(s.passages[0].fini, false);
+  // Relancé trois minutes plus tard : l'interruption déjà notée n'est pas reprise pour le nouveau ménage.
+  const suite = R.suiviDepart(s, { type: 'tout', mode: 'aspirer' }, carte, T0 + JOUR + 3 * MIN);
+  const attente = R.suiviFin({ ...suite, encours: { ...suite.encours, vu: true, fin: T0 + JOUR + 30 * MIN } }, await nuage.historique(robot), T0 + JOUR + 31 * MIN);
+  assert.ok(attente.encours); assert.equal(attente.passages.length, 2);
+});
+
+test('suivi : ménage lancé hors de Tribu, cartographie ignorée, départ qui n\'a jamais eu lieu', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  await R.lancer(nuage, robot, { type: 'pieces', pieces: [{ id: 2, mode: 'les_deux' }] });
+  const r = R.suiviEtat(null, etatDe(R, faux), T0 + 7 * MIN);
+  assert.equal(r.besoin, 'pieces'); assert.equal(r.suivi.encours.debut, T0);
+  const s = R.suiviPieces(r.suivi, await nuage.carte(robot), etatDe(R, faux).global);
+  assert.deepEqual(s.encours.pieces, [[2, 'les_deux']]);
+  const fini = await menage(R, faux, nuage, robot, s, T0, 1);
+  assert.deepEqual(Object.keys(fini.cartes[7]), ['2']);
+  await R.cartographier(nuage, robot);
+  assert.equal(R.suiviEtat(fini, etatDe(R, faux), T0 + JOUR).suivi, fini, 'une cartographie n\'est pas un ménage');
+  faux.props['4.7'] = 0;
+  const parti = R.suiviDepart(fini, { type: 'tout', mode: 'auto' }, null, T0 + JOUR);
+  const { suivi: x } = R.suiviEtat(parti, etatDe(R, faux), T0 + JOUR + 21 * MIN);
+  const attente = R.suiviFin(x, [], T0 + JOUR + 22 * MIN);
+  assert.ok(attente.encours, 'l\'historique peut arriver plus tard');
+  assert.equal(R.suiviEtat(attente, etatDe(R, faux), T0 + JOUR + 22.5 * MIN).besoin, null, 'au plus une lecture par minute');
+  const perdu = R.suiviFin(attente, [], T0 + JOUR + 45 * MIN);
+  assert.equal(perdu.encours, null); assert.equal(perdu.passages.length, 1);
+});
+
+test('suivi : retards, délais, oubli après une coupe, bilan du dimanche, même calcul à l\'écran', async () => {
+  const { R, nuage, robot } = await relie();
+  const c = await nuage.carte(robot);
+  const iso = (j) => new Date(T0 - j * JOUR).toISOString();
+  let s = { depuis: iso(20), encours: null, passages: [{ le: iso(2), fini: true, pieces: [], m2: 30 }, { le: iso(3), fini: false, pieces: [], m2: 4 }, { le: iso(12), fini: true, pieces: [], m2: 50 }], cartes: { 7: { 1: { aspire: iso(2) }, 2: { aspire: iso(15), lave: iso(8) }, 3: { aspire: iso(8) } } } };
+  s = R.suiviDelai(s, c, 3, 14, T0);
+  assert.throws(() => R.suiviDelai(s, c, 3, 4), /Délai/);
+  const l = R.piecesEnRetard(s, c, T0);
+  assert.deepEqual(l, [{ id: 4, nom: 'Salle d\'eau', jours: 20 }, { id: 2, nom: 'Cuisine', jours: 8 }]);
+  assert.deepEqual(plain(M().suiviPieces(s, c, T0)).filter((p) => p.retard).map((p) => p.id), [2, 4]);
+  assert.equal(R.bilanSemaine(s, c, T0).corps, '1 ménage terminé, 34 m², 1 interrompu. À faire : Salle d\'eau (20 j), Cuisine (8 j).');
+  assert.equal(R.bilanSemaine(null, c), null);
+  assert.ok(R.heureBilan(new Date('2026-12-27T17:04:00Z'))); assert.ok(!R.heureBilan(new Date('2026-12-27T17:16:00Z'))); assert.ok(!R.heureBilan(new Date('2026-12-28T17:04:00Z')));
+  assert.deepEqual(Object.keys(R.suiviOublier(s, 7, [2]).cartes[7]), ['1', '3']);
+  assert.deepEqual(R.suiviOublier(s, 7).cartes, {});
+  assert.equal(M().ilYA(new Date(Date.now() - 3 * JOUR).toISOString()), 'il y a 3 jours');
+});

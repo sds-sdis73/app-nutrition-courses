@@ -33,7 +33,7 @@ function chiffrer(b, cle) {
 class FauxNuage {
   constructor() {
     this.email = 'essai@exemple.fr'; this.mdp = 'secret-essai'; this.appels = []; this.muet = new Set(); this.n = 0; this.renouvellement = 'r0'; this.connexions = 0;
-    this.pieces = PIECES.map((p) => [...p]); this.nouvelle = false; this.trajets = [];
+    this.pieces = PIECES.map((p) => [...p]); this.nouvelle = false; this.menages = [[1766700000, 48, 52, 1], [1766600000, 28, 32, 0]];
     this.noms = { 4: 'Salle d\'eau' };
     this.cleanset = { 1: [1, 16, 1, 1, 2, 1], 2: [1, 16, 1, 2, 2, 1], 3: [0, 5, 1, 3, 0, 1], 4: [2, 27, 2, 4, 1, 2] };
     this.vw = { line: [[-3900, 1000, -3000, 1000]], rect: [[-1000, -1500, 0, -500]], mop: [] };
@@ -79,6 +79,9 @@ class FauxNuage {
     return { code: 0, out: [] };
   }
 
+  // Le ménage en cours s'arrête et entre dans l'historique.
+  finir(fini = 1, t = Date.now()) { this.menages.unshift([Math.floor(t / 1000), 7, 9, fini]); Object.assign(this.props, { 4.7: 0, 2.1: 13, 3.2: 3 }); }
+
   // Réponse { statut, json | texte }.
   repondre(chemin, corps, entetes = {}) {
     if (chemin === '/dreame-auth/oauth/token') {
@@ -100,7 +103,7 @@ class FauxNuage {
     const ok = (data) => ({ statut: 200, json: { code: 0, data } });
     if (chemin.endsWith('/device/listV2')) return ok({ page: { records: [{ did: 555, model: 'dreame.vacuum.r2338a', customName: 'Robot', ver: '4.3.9_1400', online: true, bindDomain: '10000.mt.eu.iot.dreame.tech:19973', masterUid: 'U1' }] } });
     if (chemin.endsWith('/iotstatus/props')) return ok(b.keys.split(',').filter((k) => k in this.props).map((key) => ({ key, value: String(this.props[key]) })));
-    if (chemin.endsWith('/iotstatus/history')) return ok({ list: [1766700000, 1766600000].map((t, i) => ({ history: JSON.stringify([{ piid: 8, value: t }, { piid: 2, value: 48 - i * 20 }, { piid: 3, value: 52 - i * 20 }, { piid: 13, value: i ? 0 : 1 }]) })) });
+    if (chemin.endsWith('/iotstatus/history')) return ok({ list: this.menages.map(([t, min, m2, fini]) => ({ history: JSON.stringify([{ piid: 8, value: t }, { piid: 2, value: min }, { piid: 3, value: m2 }, { piid: 13, value: fini }]) })) });
     if (chemin.endsWith('/getDownloadUrl')) return ok(`https://fichiers.test/fichier/${b.filename.replace('ali/', '')}`);
     if (chemin === '/dreame-iot-com-10000/device/sendCommand') {
       const { method, params } = b.data;

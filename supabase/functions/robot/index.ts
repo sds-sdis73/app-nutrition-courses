@@ -1,9 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import {
-  cartographier, CLES_ETAT, CLES_REGLAGES, COMMANDES, DELAI_CARTE_S, DELAI_ETAT_S, ErreurRobot, MODELES, NUAGE, Nuage,
+  bilanSemaine, cartographier, CLES_ETAT, CLES_REGLAGES, COMMANDES, DELAI_CARTE_S, DELAI_ETAT_S, ErreurRobot, heureBilan, MODELES, NUAGE, Nuage,
   commander, ecritureCalme, ecritureInterdits, ecritureNom, ecritureReglage, enTache, lancer, lireEtat, lireProgrammesRobot,
-  lireReglages, lireUsure, modificationCarte, modifierCarte, nouveautes, perime, piloter, programmeDu, validerNettoyage,
+  lireReglages, lireUsure, modificationCarte, modifierCarte, nouveautes, perime, piloter, programmeDu,
+  suiviDelai, suiviDepart, suiviEtat, suiviFin, suiviOublier, suiviPieces, validerNettoyage,
 } from "./regles.js";
 
 // Module « Robot » : le robot Dreame du foyer, piloté par le nuage Dreamehome (accès non officiel, voir regles.js).
@@ -18,6 +19,7 @@ import {
 //   { action: "interdits", … } · { action: "nommer", id, nom } · { action: "historique" } ;
 //   { action: "couper", id, trait } · { action: "reunir", ids } · { action: "ordre", ids } · { action: "supprimerCarte", id } ;
 //   { action: "cartographier" } · { action: "carteNouvelle", garder } → refaire la carte, puis la garder ou la jeter ;
+//   { action: "delai", id, jours }         → au bout de combien de jours une pièce est signalée en retard ;
 //   { action: "manuel", sens }             → un petit déplacement (début, avant, arrière, gauche, droite, stop) ;
 //   { action: "delier" }                   → oublie le compte et efface les données du foyer ;
 //   { action: "cron" }                     → toutes les 5 min (pg_cron, en-tête x-cron-key) : programmes dus et alertes.
@@ -52,7 +54,7 @@ async function ouvrir(s: string) {
 
 // deno-lint-ignore no-explicit-any
 type Tout = any;
-const COLONNES = "nom, modele, version, statut, appareils, etat, etat_le, details, details_le, carte_le, updated_at";
+const COLONNES = "nom, modele, version, statut, appareils, etat, etat_le, details, details_le, carte_le, suivi, updated_at";
 
 async function enregistrer(admin: Tout, foyerId: string, maj: Record<string, unknown>) {
   const { data, error } = await admin.from("robot_connexions").update({ ...maj, updated_at: maintenant() }).eq("foyer_id", foyerId).select(COLONNES).single();
@@ -87,9 +89,29 @@ async function actualiser(admin: Tout, foyerId: string, l: Tout, direct = false)
   if (p["2.1"] == null) throw new ErreurRobot("Le robot ne répond pas : vérifie qu'il est allumé et connecté au Wi-Fi.", "reseau");
   const etat = lireEtat(p);
   const nouv = nouveautes(l.cx.etat, etat);
-  const cx = await enregistrer(admin, foyerId, { etat, etat_le: maintenant() });
+  const suivi = await suivre(l, etat);
+  const cx = await enregistrer(admin, foyerId, { etat, etat_le: maintenant(), ...(suivi !== l.cx.suivi ? { suivi } : {}) });
   if (nouv.length) await notifier(admin, foyerId, nouv);
   return cx;
+}
+
+// Suivi par pièce : ce que le robot nettoie, puis le résultat lu dans son historique. Un échec ici ne gêne pas la lecture de l'état.
+async function suivre(l: Tout, etat: Tout) {
+  const { suivi, besoin } = suiviEtat(l.cx.suivi, etat);
+  try {
+    if (besoin === "pieces") { const c = await l.nuage.carte(l.robot); return c ? suiviPieces(suivi, c, etat.global) : suivi; }
+    if (besoin === "historique") return suiviFin(suivi, await l.nuage.historique(l.robot));
+  } catch (e) { if ((e as ErreurRobot).type === "auth") throw e; }
+  return suivi;
+}
+// Lance un nettoyage et note ce qui est en cours.
+async function demarrer(admin: Tout, foyerId: string, l: Tout, demande: Tout) {
+  const n = validerNettoyage(demande);
+  const carte = (await carteGardee(admin, foyerId))?.carte;
+  const r = await lancer(l.nuage, l.robot, n, { carteConnue: carte });
+  l.cx.suivi = suiviDepart(l.cx.suivi, n, carte);
+  await enregistrer(admin, foyerId, { suivi: l.cx.suivi });
+  return r;
 }
 
 // Dépose dans la file commune puis demande un envoi tout de suite (sinon l'alerte attendrait le prochain passage horaire).
@@ -157,14 +179,18 @@ async function tache(admin: Tout) {
       if (!pris?.length) continue;
       let resultat = "Lancé", ok = true;
       try {
-        const r = await lancer(l.nuage, l.robot, pr.nettoyage, { carteConnue: (await carteGardee(admin, f))?.carte });
+        const r = await demarrer(admin, f, l, pr.nettoyage);
         if (!r.confirme) resultat = "Envoyé, sans confirmation du robot";
         lances++;
       } catch (e) { ok = false; resultat = messageDe(e); await expiree(admin, f, e); }
       await admin.from("robot_programmes").update({ dernier_resultat: resultat }).eq("id", pr.id);
       if (!ok || resultat !== "Lancé") await notifier(admin, f, [{ cle: `prog${pr.id}`, type: "robot_alerte", titre: `Robot : « ${pr.nom} »${ok ? "" : " n'a pas démarré"}`, corps: resultat }]);
     }
-    try { await actualiser(admin, f, l); } catch (e) { await expiree(admin, f, e); }
+    try {
+      const cx = await actualiser(admin, f, l);
+      const bilan = heureBilan() && bilanSemaine(cx.suivi, (await carteGardee(admin, f))?.carte);
+      if (bilan) await notifier(admin, f, [bilan]);
+    } catch (e) { await expiree(admin, f, e); }
   }
   return lances;
 }
@@ -223,7 +249,7 @@ Deno.serve(async (req) => {
       case "choisir": {
         const a = (await nuage.appareils()).find((x) => x.did === String(body.did) && /^dreame\.vacuum\./.test(x.modele));
         if (!a) return json({ error: "Robot introuvable sur ce compte." }, 404);
-        return json({ ok: true, cx: await enregistrer(admin, f, { did: a.did, robot: a, nom: a.nom, modele: a.modele, version: a.version, etat: null, etat_le: null, details: null, details_le: null, carte: null, carte_le: null }) });
+        return json({ ok: true, cx: await enregistrer(admin, f, { did: a.did, robot: a, nom: a.nom, modele: a.modele, version: a.version, etat: null, etat_le: null, details: null, details_le: null, carte: null, carte_le: null, suivi: null }) });
       }
       case "lire":
         if (!perime(l.cx.etat_le, body.force ? 2 : DELAI_ETAT_S)) return json({ ok: true, cx: visible() });
@@ -245,7 +271,7 @@ Deno.serve(async (req) => {
       }
       case "etages": return json({ ok: true, etages: (await nuage.cartes(robot)).map((c: Tout) => ({ id: c.id, nom: c.nom, courante: c.courante, pieces: c.pieces.length })) });
       case "lancer": {
-        const r = await lancer(nuage, robot, validerNettoyage(body.nettoyage), { carteConnue: (await carteGardee(admin, f))?.carte });
+        const r = await demarrer(admin, f, l, body.nettoyage);
         return json({ ok: true, ...r });
       }
       case "commande": {
@@ -254,6 +280,11 @@ Deno.serve(async (req) => {
         const r = await commander(nuage, robot, nom, body.arg);
         if (nom === "usure" || nom === "programmeRobot") return json({ ok: true, ...r, cx: (await details(admin, f, l)).cx });
         return json({ ok: true, ...r });
+      }
+      case "delai": {
+        const c = (await carteGardee(admin, f))?.carte;
+        if (!c) return json({ error: "La carte du robot n'a pas encore été lue." }, 409);
+        return json({ ok: true, cx: await enregistrer(admin, f, { suivi: suiviDelai(l.cx.suivi, c, body.id, body.jours) }) });
       }
       case "cartographier": return json({ ok: true, ...await cartographier(nuage, robot) });
       case "manuel": await piloter(nuage, robot, String(body.sens)); return json({ ok: true });
@@ -266,26 +297,29 @@ Deno.serve(async (req) => {
       case "interdits":
       case "nommer": {
         if (enTache(await nuage.lire(robot, ["4.7", "4.17"]))) return json({ error: "La carte ne se modifie pas pendant un nettoyage." }, 409);
-        let suspendus: string[] = [];
+        let suspendus: string[] = [], suivi = l.cx.suivi;
         if (["couper", "reunir", "ordre"].includes(body.action)) {
-          const m = modificationCarte(body.action, body, await rafraichirCarte(admin, f, l));
+          const c = await rafraichirCarte(admin, f, l);
+          const m = modificationCarte(body.action, body, c);
           // Mise en pause d'abord : si le robot répond trop tard, aucun programme ne part sur la mauvaise pièce.
           if (m.touchees) suspendus = await suspendre(admin, f, m.touchees);
           await modifierCarte(nuage, robot, m);
+          if (m.touchees) suivi = suiviOublier(suivi, c.id, m.touchees);
         } else if (body.action === "carteNouvelle") {
           const c = await rafraichirCarte(admin, f, l);
           if (!c.nouvelle) return json({ error: "Le robot n'attend plus de réponse sur sa carte." }, 409);
           const plusieurs = Number((await nuage.lire(robot, ["6.7"]))["6.7"]) === 1;
           const ancienne = plusieurs && body.garder ? (await nuage.cartes(robot)).find((x: Tout) => x.courante) : null;
           await nuage.majCarte(robot, !body.garder ? { cw: 0 } : plusieurs ? { cw: 1, ...(ancienne ? { mapid: ancienne.id } : {}) } : { cw: 5 });
+          if (body.garder) suivi = suiviOublier(suivi, ancienne?.id ?? c.id);
         } else if (body.action === "supprimerCarte") {
           const cartes = await nuage.cartes(robot);
           const c = cartes.find((x: Tout) => x.id === Number(body.id));
           if (!c) return json({ error: "Carte introuvable." }, 404);
           if (c.courante && cartes.length > 1) return json({ error: "Change d'abord d'étage : c'est la carte utilisée." }, 409);
           await nuage.majCarte(robot, { cm: {}, mapid: c.id });
-          if (c.courante) return json({ ok: true, cx: await enregistrer(admin, f, { carte: null, carte_le: null }), videe: true });
-          return json({ ok: true });
+          const cx = await enregistrer(admin, f, { suivi: suiviOublier(suivi, c.id), ...(c.courante ? { carte: null, carte_le: null } : {}) });
+          return json({ ok: true, cx, videe: !!c.courante });
         } else if (body.action === "etage") {
           const c = (await nuage.cartes(robot)).find((x: Tout) => x.id === Number(body.id));
           if (!c) return json({ error: "Carte introuvable." }, 404);
@@ -293,7 +327,8 @@ Deno.serve(async (req) => {
         } else if (body.action === "interdits") await nuage.majCarte(robot, ecritureInterdits(body as Tout));
         else await nuage.majCarte(robot, ecritureNom(await rafraichirCarte(admin, f, l), body.id, body.nom));
         await new Promise((r) => setTimeout(r, 2500)); // le robot met un instant à redéposer sa carte
-        return json({ ok: true, carte: await rafraichirCarte(admin, f, l), carte_le: maintenant(), suspendus });
+        const cx = suivi !== l.cx.suivi ? { cx: await enregistrer(admin, f, { suivi }) } : {};
+        return json({ ok: true, ...cx, carte: await rafraichirCarte(admin, f, l), carte_le: maintenant(), suspendus });
       }
       case "historique": return json({ ok: true, historique: await nuage.historique(robot) });
     }
