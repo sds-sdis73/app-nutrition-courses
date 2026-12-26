@@ -10,7 +10,7 @@ const ONGLETS = [
   { id: 'plus', libelle: 'Plus', icone: I('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>') },
 ];
 const CHAMPS_MODULE = ['id', 'onglet', 'segment', 'ordre', 'libelle', 'icone', 'description', 'rendu', 'ouvrir', 'actions', 'charger', 'tables', 'expose',
-  'sourcesAccueil', 'resume', 'ajoutRapide', 'agenda', 'notifications', 'masquable', 'visible'];
+  'sourcesAccueil', 'resume', 'ajoutRapide', 'agenda', 'notifications', 'masquable', 'visible', 'parent'];
 
 const Modules = {
   liste: [],
@@ -287,7 +287,7 @@ const Nav = {
   },
   // Sous-écrans listés dans la colonne de gauche : les segments de l'onglet (deux écrans en duo n'en font qu'un), ou le menu « Plus ».
   sousEcrans(onglet) {
-    if (onglet === 'plus') return Modules.vues('plus').map((v) => ({ id: v.id, ids: [v.id], libelle: v.segment, act: 'plus-ouvrir' }));
+    if (onglet === 'plus') return Modules.vues('plus').map((v) => ({ id: v.id, ids: [v.id, ...Modules.liste.filter((m) => m.parent === v.id).map((m) => m.id)], libelle: v.segment, act: 'plus-ouvrir' }));
     const vues = Modules.vues(onglet);
     if (vues.length < 2) return [];
     const out = [];
@@ -299,8 +299,10 @@ const Nav = {
     }
     return out.length > 1 ? out : [];
   },
-  // Barre de segments de l'onglet courant (ou retour vers « Plus »).
+  // Barre de segments de l'onglet courant (ou retour vers « Plus », ou vers l'écran parent).
   segments(m) {
+    const parent = m.parent && Modules.get(m.parent);
+    if (parent) return `<button class="btn small plus-retour" data-act="tab" data-tab="${parent.id}">${ICON.back} ${esc(parent.segment)}</button>`;
     if (m.onglet === 'plus') return m.id === 'plus' ? '' : `<button class="btn small plus-retour" data-act="tab" data-tab="plus">${ICON.back} Plus</button>`;
     const vues = Modules.vues(m.onglet);
     if (vues.length < 2) return '';

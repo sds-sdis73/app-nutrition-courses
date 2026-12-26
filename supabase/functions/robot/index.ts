@@ -150,7 +150,7 @@ const messageDe = (e: unknown) => (e instanceof ErreurRobot ? e.message : "Opér
 async function expiree(admin: Tout, foyerId: string, e: unknown) {
   if (!(e instanceof ErreurRobot) || e.type !== "auth") return;
   const { data } = await admin.from("robot_connexions").update({ statut: "reconnexion", updated_at: maintenant() }).eq("foyer_id", foyerId).eq("statut", "ok").select("foyer_id");
-  if (data?.length) await notifier(admin, foyerId, [{ cle: "auth", type: "robot_alerte", titre: "Robot : compte à reconnecter", corps: "Les programmes sont suspendus. Ouvre Plus › Robot." }]);
+  if (data?.length) await notifier(admin, foyerId, [{ cle: "auth", type: "robot_alerte", titre: "Robot : compte à reconnecter", corps: "Les programmes sont suspendus. Ouvre Plus › Électroménager › Robot." }]);
 }
 
 // Pièce coupée ou réunie : son numéro ne désigne plus la même surface. Les programmes horaires qui l'utilisent sont mis en pause.
