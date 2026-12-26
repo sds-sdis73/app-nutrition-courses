@@ -2,8 +2,10 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.4";
 import forge from "npm:node-forge@1.3.1";
 import { ENVOI_BLOQUE_MIN, PAR_APPEL, contenuRecette, media, nomPhoto, urlPhoto } from "./envoi.js";
+import { ligneCatalogue } from "./catalogue.js";
 
-// Liaison Monsieur Cuisine → Miam & moi, en lecture seule (planning, liste de courses, recettes).
+// Liaison Monsieur Cuisine ↔ Tribu : lecture du planning, de la liste de courses et des recettes ; écriture des recettes
+// envoyées et des repas planifiés dans Tribu.
 // Service non officiel de Tecpal / Lidl. Protocole repris de l'intégration Home Assistant
 // « ha-monsieur-cuisine » (MrVain74, licence MIT) : connexion Lidl (OIDC + PKCE, faite par
 // l'utilisateur dans son navigateur), échange du code, connexion chiffrée à l'appli (AES-256-CBC,
@@ -16,7 +18,10 @@ import { ENVOI_BLOQUE_MIN, PAR_APPEL, contenuRecette, media, nomPhoto, urlPhoto 
 //   deconnecter  → oublie les jetons du foyer
 //   envoyer      → crée dans le compte Monsieur Cuisine les recettes de la liste d'envoi du foyer (mc_envois,
 //                  catalogue mc_catalogue), au plus PAR_APPEL par appel : l'appli rappelle tant qu'il en reste
-//   cron         → synchronise tous les foyers reliés (pg_cron, en-tête x-cron-key)
+//   planning     → inscrit dans le planning Monsieur Cuisine les repas prévus dans Tribu (repas_prevus), déplace ou retire ceux
+//                  qui ont changé ; une recette de site est d'abord créée dans le compte
+//   cron         → inscrit les repas en attente et synchronise tous les foyers reliés (pg_cron, en-tête x-cron-key)
+//   cron-catalogue → lit le catalogue public de Monsieur Cuisine par petits lots vers mc_catalogue (pg_cron, même en-tête)
 
 const API = "https://mc-api.tecpal.com";
 const ACCOUNTS = "https://accounts.lidl.com";
@@ -235,6 +240,13 @@ async function synchroniser(admin: SupabaseClient, foyerId: string) {
     }));
     await admin.from("mc_planning").delete().eq("foyer_id", foyerId).gte("date", iso(debut)).lte("date", iso(fin));
     if (lignesPlan.length) { const { error } = await admin.from("mc_planning").upsert(lignesPlan); if (error) throw error; }
+    // Repas de Tribu déplacé dans Monsieur Cuisine (appli ou robot) : la nouvelle date est reprise. Un repas absent de
+    // Monsieur Cuisine n'est jamais effacé de Tribu (une réponse incomplète viderait le planning).
+    const { data: lies } = await admin.from("repas_prevus").select("id, date, mc_planning_id").eq("foyer_id", foyerId).eq("etat", "inscrit").not("mc_planning_id", "is", null);
+    for (const l of lies ?? []) {
+      const m = lignesPlan.find((x: any) => x.mc_id === l.mc_planning_id);
+      if (m && m.date !== l.date) await admin.from("repas_prevus").update({ date: m.date }).eq("id", l.id).eq("etat", "inscrit").lt("updated_at", maintenant.toISOString());
+    }
 
     // Liste de courses : ingrédients des recettes et articles ajoutés à la main.
     const courses = await mc.get("api/v1/users/shoppingList");
@@ -321,6 +333,24 @@ async function deposerPhoto(mc: Mc, octets: Blob, nom: string) {
   return u.mediaId;
 }
 
+// Crée une recette du catalogue dans le compte (photo, brouillon, finalisation). mcId : déjà créée la dernière fois (finalisation
+// refusée) → on la finalise seulement. cree(id) est appelé dès que le brouillon existe, pour ne jamais le créer deux fois.
+async function creerRecette(mc: Mc, r: any, mcId: number | null, cree: (id: number) => Promise<void>) {
+  const contenu = contenuRecette(r);
+  const p = await telechargerPhoto(r.image);
+  const details = await deposerPhoto(mc, p.octets, nomPhoto(r.id, "details"));
+  const vignette = await deposerPhoto(mc, p.octets, nomPhoto(r.id, "thumbnail"));
+  const complet = { ...contenu, detailsImage: media(details), thumbnail: media(vignette) };
+  if (!mcId) {
+    const c = await mc.appel("POST", "api/v3/auth/user/recipes/", complet);
+    mcId = Number(c?.recipe?.id ?? c?.id) || null;
+    if (!mcId) throw new Error("Monsieur Cuisine n'a pas renvoyé le numéro de la recette.");
+    await cree(mcId);
+  }
+  await mc.appel("PUT", `api/v3/auth/user/recipes/${mcId}`, { ...complet, status: "private-publish" });
+  return { mcId, repli: p.repli };
+}
+
 async function envoyer(admin: SupabaseClient, foyerId: string) {
   const s = await lireSecrets(admin, foyerId);
   if (!s.jwt && !s.lidl_refresh) throw new McErreur("Monsieur Cuisine n'est pas relié : reliez-le d'abord (Plus › Monsieur Cuisine).", true);
@@ -355,19 +385,7 @@ async function envoyer(admin: SupabaseClient, foyerId: string) {
       if (!r) { await maj(l.recette_id, { statut: "erreur", erreur: "Recette absente du catalogue." }); continue; }
       let mcId: number | null = l.mc_id ?? null;
       try {
-        const contenu = contenuRecette(r);
-        const p = await telechargerPhoto(r.image);
-        const details = await deposerPhoto(mc, p.octets, nomPhoto(r.id, "details"));
-        const vignette = await deposerPhoto(mc, p.octets, nomPhoto(r.id, "thumbnail"));
-        const complet = { ...contenu, detailsImage: media(details), thumbnail: media(vignette) };
-        // Une recette déjà créée (finalisation refusée la dernière fois) n'est pas recréée : on la finalise seulement.
-        if (!mcId) {
-          const c = await mc.appel("POST", "api/v3/auth/user/recipes/", complet);
-          mcId = Number(c?.recipe?.id ?? c?.id) || null;
-          if (!mcId) throw new Error("Monsieur Cuisine n'a pas renvoyé le numéro de la recette.");
-          await maj(r.id, { mc_id: mcId });
-        }
-        await mc.appel("PUT", `api/v3/auth/user/recipes/${mcId}`, { ...complet, status: "private-publish" });
+        const p = await creerRecette(mc, r, mcId, async (id) => { mcId = id; await maj(r.id, { mc_id: id }); });
         await maj(r.id, { statut: "envoyee", mc_id: mcId, erreur: null, envoyee_le: maintenant() });
         resultats.push({ recette: r.id, titre: r.titre, ok: true, photo_generee: p.repli });
       } catch (e) {
@@ -391,6 +409,209 @@ async function envoyer(admin: SupabaseClient, foyerId: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Planning : les repas prévus dans Tribu (repas_prevus) sont inscrits dans le planning Monsieur Cuisine.
+// Monsieur Cuisine ne connaît que le jour : midi, soir et portions restent dans Tribu.
+// ---------------------------------------------------------------------------
+const PLANNING_VERROU_MS = 3 * 60_000;
+const heurePlanning = (date: string) => `${date} 00:00:00`;
+
+// Numéro Monsieur Cuisine de la recette d'un repas ; une recette de site est créée dans le compte au premier usage.
+async function numeroRecette(admin: SupabaseClient, foyerId: string, mc: Mc, l: any): Promise<number> {
+  if (l.recette_mc_id) return Number(l.recette_mc_id);
+  if (!l.recette_id) throw new Error("Recette introuvable dans le catalogue.");
+  const { data: r, error } = await admin.from("mc_catalogue").select("*").eq("id", l.recette_id).maybeSingle();
+  if (error) throw error;
+  if (!r) throw new Error("Recette absente du catalogue.");
+  if (r.mc_id) return Number(r.mc_id);
+  const { data: acces } = await admin.from("mc_catalogue_acces").select("foyer_id").eq("foyer_id", foyerId).maybeSingle();
+  if (!acces) throw new Error("Le catalogue de recettes n'est pas ouvert à ce foyer.");
+  const { data: e } = await admin.from("mc_envois").select("mc_id, statut, updated_at").eq("foyer_id", foyerId).eq("recette_id", r.id).maybeSingle();
+  if (e?.mc_id && e.statut === "envoyee") return Number(e.mc_id);
+  if (e?.statut === "envoi" && Date.now() - new Date(e.updated_at).getTime() < ENVOI_BLOQUE_MIN * 60_000) throw new Error("Recette en cours d'envoi : nouvel essai à la prochaine synchronisation.");
+  const suivi = async (patch: Record<string, unknown>) => {
+    const { error: e2 } = await admin.from("mc_envois").upsert({ foyer_id: foyerId, recette_id: r.id, ajoutee_par: l.cree_par, ...patch, updated_at: new Date().toISOString() }, { onConflict: "foyer_id,recette_id" });
+    if (e2) throw e2;
+  };
+  await suivi({ statut: "envoi" });
+  let mcId: number | null = e?.mc_id ?? null;
+  try {
+    await creerRecette(mc, r, mcId, async (id) => { mcId = id; await suivi({ statut: "envoi", mc_id: id }); });
+    await suivi({ statut: "envoyee", mc_id: mcId, erreur: null, envoyee_le: new Date().toISOString() });
+    return mcId!;
+  } catch (err) {
+    await suivi({ statut: "erreur", mc_id: mcId, erreur: String((err as Error)?.message ?? err).slice(0, 300) });
+    throw err;
+  }
+}
+
+async function ajouterAuPlanning(admin: SupabaseClient, foyerId: string, mc: Mc, recetteMcId: number, date: string): Promise<string> {
+  const rep = await mc.appel("POST", "api/v1/users/weeklyPlanner", { recipeId: recetteMcId, plannedTime: heurePlanning(date) });
+  console.log("planning ajouté", recetteMcId, date, JSON.stringify(rep)?.slice(0, 300));
+  const ligne = Array.isArray(rep) ? rep[0] : rep?.weeklyPlanner?.[0] ?? rep?.weeklyPlanner ?? rep;
+  if (ligne?.id && Number(ligne.id) !== recetteMcId) return String(ligne.id);
+  // Numéro absent de la réponse : on relit la journée et on prend la dernière entrée de cette recette encore inconnue de Tribu.
+  const t = Math.floor(new Date(`${date}T00:00:00Z`).getTime() / 1000);
+  const plan = await mc.get(`api/v1/users/weeklyPlanner/detail/${t - 86400}/${t + 2 * 86400}`);
+  const { data: connus } = await admin.from("repas_prevus").select("mc_planning_id").eq("foyer_id", foyerId).not("mc_planning_id", "is", null);
+  const pris = new Set((connus ?? []).map((c) => String(c.mc_planning_id)));
+  const ids = (Array.isArray(plan) ? plan : plan?.weeklyPlanner ?? [])
+    .filter((e: any) => Number(e?.recipe?.id) === recetteMcId && String(e?.plannedTime ?? "").slice(0, 10) === date && !pris.has(String(e.id))).map((e: any) => Number(e.id));
+  if (!ids.length) throw new Error("Monsieur Cuisine n'a pas confirmé l'ajout au planning.");
+  return String(Math.max(...ids));
+}
+
+async function inscrirePlanning(admin: SupabaseClient, foyerId: string, { reprendre = false, budget = 90_000 } = {}) {
+  const debut = Date.now();
+  const enAttente = () => {
+    const q = admin.from("repas_prevus").select("*").eq("foyer_id", foyerId).order("updated_at").limit(1);
+    return reprendre ? q.or("etat.in.(a_inscrire,a_retirer),and(etat.eq.erreur,essais.lt.5)") : q.in("etat", ["a_inscrire", "a_retirer"]);
+  };
+  const { data: premiere, error: e0 } = await enAttente();
+  if (e0) throw e0;
+  const bilan = { inscrits: 0, retires: 0, erreurs: 0, occupe: false, reste: false };
+  if (!premiere?.length) return bilan;
+  const s = await lireSecrets(admin, foyerId);
+  if (!s.jwt && !s.lidl_refresh) throw new McErreur("Monsieur Cuisine n'est pas relié.", true);
+  // Un seul passage à la fois : l'autre s'occupe aussi des repas arrivés entre-temps.
+  const verrou = new Date().toISOString();
+  const { data: pris, error: e1 } = await admin.from("mc_connexions").update({ planning_verrou: verrou }).eq("foyer_id", foyerId)
+    .or(`planning_verrou.is.null,planning_verrou.lt.${new Date(Date.now() - PLANNING_VERROU_MS).toISOString()}`).select("foyer_id");
+  if (e1) throw e1;
+  if (!pris?.length) return { ...bilan, occupe: true, reste: true };
+  const mc = new Mc(s);
+  const vus = new Map<string, number>();
+  try {
+    while (true) {
+      if (Date.now() - debut > budget) { bilan.reste = true; break; }
+      const { data, error } = await enAttente();
+      if (error) throw error;
+      const l = data?.[0];
+      if (!l || (vus.get(l.id) ?? 0) >= 3) break;
+      vus.set(l.id, (vus.get(l.id) ?? 0) + 1);
+      // Le repas a pu changer pendant l'appel : l'état n'est écrit que si la ligne est restée la même.
+      const maj = async (patch: Record<string, unknown>) => {
+        const { error: e2 } = await admin.from("repas_prevus").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", l.id).eq("updated_at", l.updated_at);
+        if (e2) throw e2;
+      };
+      const retrait = l.etat === "a_retirer" || (l.etat === "erreur" && l.erreur?.startsWith("Retrait"));
+      try {
+        if (retrait) {
+          if (l.mc_planning_id) {
+            await mc.appel("PATCH", "api/v1/users/weeklyPlanner", [{ id: Number(l.mc_planning_id), plannedTime: heurePlanning(l.date), status: false }]);
+            await admin.from("mc_planning").delete().eq("foyer_id", foyerId).eq("mc_id", l.mc_planning_id);
+          }
+          const { error: e2 } = await admin.from("repas_prevus").delete().eq("id", l.id);
+          if (e2) throw e2;
+          bilan.retires++;
+        } else {
+          let planningId = l.mc_planning_id;
+          if (planningId) await mc.appel("PATCH", "api/v1/users/weeklyPlanner", [{ id: Number(planningId), plannedTime: heurePlanning(l.date), status: true }]);
+          else {
+            const numero = await numeroRecette(admin, foyerId, mc, l);
+            planningId = await ajouterAuPlanning(admin, foyerId, mc, numero, l.date);
+            // Écrit sans condition : même si le repas vient de changer, il ne doit pas être ajouté une seconde fois.
+            const { error: e2 } = await admin.from("repas_prevus").update({ mc_planning_id: planningId, recette_mc_id: numero }).eq("id", l.id);
+            if (e2) throw e2;
+          }
+          await maj({ etat: "inscrit", erreur: null, essais: 0 });
+          bilan.inscrits++;
+        }
+      } catch (e) {
+        const msg = String((e as Error)?.message ?? e).slice(0, 280);
+        if (e instanceof McErreur && e.reconnexion) { await etat(admin, foyerId, { statut: "deconnecte", erreur: e.message }); throw e; }
+        console.error("planning", l.id, msg);
+        await maj({ etat: "erreur", erreur: `${retrait ? "Retrait refusé" : "Ajout refusé"} : ${msg}`, essais: (l.essais ?? 0) + 1 });
+        bilan.erreurs++;
+        // Repris une seule fois par passage.
+        vus.set(l.id, 3);
+        if (reprendre) break;
+      }
+    }
+  } finally {
+    if (mc.modifie) await enregistrerSecrets(admin, foyerId, mc.s);
+    await admin.from("mc_connexions").update({ planning_verrou: null }).eq("foyer_id", foyerId).eq("planning_verrou", verrou);
+  }
+  return bilan;
+}
+
+// ---------------------------------------------------------------------------
+// Catalogue public de Monsieur Cuisine → mc_catalogue, par petits lots (au plus une demande par seconde)
+// ---------------------------------------------------------------------------
+const CATALOGUE_BUDGET_MS = 75_000;
+const CATALOGUE_JOURS = 7;
+
+async function lirePublic(chemin: string) {
+  const r = await fetch(`${API}/${chemin}`, { headers: { "accept-language": LANG, accept: "application/json", "x-request-id": crypto.randomUUID() }, signal: AbortSignal.timeout(20_000) });
+  const b = await r.json().catch(() => null);
+  if (!r.ok || b?.code) throw new Error(`${chemin} : ${r.status} ${b?.message ?? ""}`.trim());
+  return b?.data ?? b;
+}
+
+async function importerCatalogue(admin: SupabaseClient) {
+  const debut = Date.now();
+  const verrou = new Date().toISOString();
+  const { data: pris, error } = await admin.from("mc_catalogue_etat").update({ verrou_le: verrou }).eq("id", 1)
+    .or(`verrou_le.is.null,verrou_le.lt.${new Date(Date.now() - 4 * 60_000).toISOString()}`).select("*");
+  if (error) throw error;
+  if (!pris?.length) return { occupe: true };
+  const e = pris[0];
+  const noter = async (patch: Record<string, unknown>) => { const { error: x } = await admin.from("mc_catalogue_etat").update(patch).eq("id", 1); if (x) throw x; };
+  let lues = 0, pages = 0, erreurs = 0;
+  let suivant = 0;
+  const temps = () => Date.now() - debut < CATALOGUE_BUDGET_MS;
+  const attendre = async () => { const d = suivant - Date.now(); if (d > 0) await sleep(d); suivant = Date.now() + MIN_INTERVAL_MS; };
+  try {
+    // 1. La liste : numéros et dates de modification.
+    let page = Number(e.page) || 0, enCours = page > 0 || !e.liste_le || Date.now() - new Date(e.liste_le).getTime() > CATALOGUE_JOURS * 864e5;
+    while (enCours && temps()) {
+      await attendre();
+      const d = await lirePublic(`api/v2/recipes/page/${page + 1}?sortBy[0][field]=lastUpdated&sortBy[0][direction]=DESC`);
+      const lignes = (d?.recipes ?? []).filter((r: any) => Number(r?.id)).map((r: any) => ({ mc_id: Number(r.id), modifie_le: String(r.lastUpdated ?? r.publishedDate ?? "?"), updated_at: new Date().toISOString() }));
+      if (lignes.length) { const { error: x } = await admin.from("mc_catalogue_file").upsert(lignes); if (x) throw x; }
+      page++; pages++;
+      enCours = page < (Number(d?.totalPage) || 0);
+      await noter(enCours ? { page, pages: d.totalPage, erreur: null } : { page: 0, pages: d?.totalPage ?? page, liste_le: new Date().toISOString(), erreur: null });
+    }
+    // 2. Le détail des recettes nouvelles ou modifiées.
+    let vide = false;
+    while (!enCours && temps()) {
+      const { data: file, error: x } = await admin.from("mc_catalogue_file").select("mc_id, modifie_le, essais").eq("a_faire", true).order("mc_id", { ascending: false }).limit(20);
+      if (x) throw x;
+      if (!file?.length) { vide = true; break; }
+      for (const f of file) {
+        if (!temps()) break;
+        await attendre();
+        try {
+          const { ligne, candidats } = ligneCatalogue(await lirePublic(`api/v2/recipes/${f.mc_id}`));
+          const { error: x1 } = await admin.from("mc_catalogue").upsert(ligne);
+          if (x1) throw x1;
+          await admin.from("mc_catalogue_file").update({ traite: f.modifie_le, essais: 0, erreur: null, candidats, updated_at: new Date().toISOString() }).eq("mc_id", f.mc_id);
+          lues++;
+        } catch (err) {
+          erreurs++;
+          await admin.from("mc_catalogue_file").update({ essais: f.essais + 1, erreur: String((err as Error)?.message ?? err).slice(0, 300), updated_at: new Date().toISOString() }).eq("mc_id", f.mc_id);
+          // Service en panne ou accès refusé : on n'insiste pas.
+          if (erreurs >= 5 && !lues) throw err;
+        }
+      }
+    }
+    if (lues) await noter({ updated_at: new Date().toISOString() });
+    // 3. Tout est lu : les noms d'ingrédients manquants sont complétés d'une recette à l'autre.
+    if (vide && (!e.nommes_le || new Date(e.nommes_le) < new Date(e.updated_at) || lues)) {
+      const { error: x } = await admin.rpc("mc_catalogue_nommer");
+      if (x) throw x;
+      await noter({ nommes_le: new Date().toISOString() });
+    }
+    return { pages, lues, erreurs };
+  } catch (err) {
+    await noter({ erreur: String((err as Error)?.message ?? err).slice(0, 300) });
+    throw err;
+  } finally {
+    await admin.from("mc_catalogue_etat").update({ verrou_le: null }).eq("id", 1).eq("verrou_le", verrou);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Point d'entrée
 // ---------------------------------------------------------------------------
 Deno.serve(async (req) => {
@@ -401,12 +622,16 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { /* corps vide */ }
 
   try {
-    if (body.action === "cron") {
+    if (body.action === "cron" || body.action === "cron-catalogue") {
       const { data: k } = await admin.from("config_app").select("value").eq("key", "mc_cron_key").maybeSingle();
       if (!k?.value || req.headers.get("x-cron-key") !== k.value) return json({ error: "Clé de tâche planifiée invalide" }, 401);
+      if (body.action === "cron-catalogue") return json({ ok: true, ...(await importerCatalogue(admin)) });
       const { data: foyers } = await admin.from("mc_connexions").select("foyer_id").in("statut", ["ok", "erreur"]);
       const resultats: Record<string, unknown> = {};
-      for (const f of foyers ?? []) { try { resultats[f.foyer_id] = await synchroniser(admin, f.foyer_id); } catch (e) { resultats[f.foyer_id] = { erreur: (e as Error).message }; } }
+      for (const f of foyers ?? []) {
+        try { await inscrirePlanning(admin, f.foyer_id, { reprendre: true, budget: 45_000 }); } catch (e) { console.error("planning", e); }
+        try { resultats[f.foyer_id] = await synchroniser(admin, f.foyer_id); } catch (e) { resultats[f.foyer_id] = { erreur: (e as Error).message }; }
+      }
       return json({ ok: true, resultats });
     }
 
@@ -446,7 +671,12 @@ Deno.serve(async (req) => {
       return json({ ok: true, compte: nom, stats });
     }
 
-    if (body.action === "synchro") return json({ ok: true, stats: await synchroniser(admin, foyerId) });
+    if (body.action === "synchro") {
+      try { await inscrirePlanning(admin, foyerId, { reprendre: true, budget: 45_000 }); } catch (e) { console.error("planning", e); }
+      return json({ ok: true, stats: await synchroniser(admin, foyerId) });
+    }
+
+    if (body.action === "planning") return json({ ok: true, ...(await inscrirePlanning(admin, foyerId)) });
 
     if (body.action === "envoyer") {
       const { data: acces } = await admin.from("mc_catalogue_acces").select("foyer_id").eq("foyer_id", foyerId).maybeSingle();

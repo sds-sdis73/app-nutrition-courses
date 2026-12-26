@@ -316,3 +316,47 @@ test('vidage de la liste : chaque dimanche à 18 h, jamais au premier passage, u
   assert.equal(M.vidageDu(d('2026-11-30T08:00:00'), '2026-11-29T18:05:00'), null, 'déjà vidée ce dimanche');
   assert.deepEqual(M.masquesRestants(['r:1', 'r:2', 'c:9'], ['r:2', 'r:3']), ['r:2']);
 });
+
+describe('planning et courses gérés dans Tribu', () => {
+  const M = app.modules['cuisine-mc'];
+  const soupe = { id: 's:1', titre: 'Soupe', source: 'Marmiton', portions: 6, unite_portion: null, ingredients: [['carottes', '600', 'g'], ['oignon', '1 1/2', ''], ['sel', '', ''], ['', '20', 'cl', '77'], ['plat à gratin (20 x 35 cm)', '1', '']], etapes: [] };
+  test('4 portions au départ, sauf pour une recette comptée autrement', () => {
+    assert.equal(M.portionsDefaut({ portions: 6 }), 4);
+    assert.equal(M.portionsDefaut({ portions: 8, unite_portion: 'Personnes' }), 4);
+    assert.equal(M.portionsDefaut({ portions: 20, unite_portion: 'biscuits' }), 20);
+    assert.equal(M.portionsDefaut(null), 4);
+    assert.equal(M.facteur({ portions: 6 }, 3), 0.5);
+    assert.equal(M.facteur({ portions: null }, 4), 1);
+  });
+  test('quantités ramenées aux portions ; ni matériel ni ingrédient sans nom dans les courses', () => {
+    const r = M.recetteCatalogue(soupe);
+    assert.deepEqual(plain(M.lignesPourPortions(r.ingredients, M.facteur(r, 4))), [
+      { nom: 'carottes', quantite: '400', unite: 'g' }, { nom: 'oignon', quantite: '1', unite: '' }, { nom: 'sel', quantite: '', unite: '' }]);
+  });
+  test('un repas inscrit dans Monsieur Cuisine n\'apparaît qu\'une fois, un repas retiré plus du tout', () => {
+    const prevu = (o) => ({ id: 'a', date: '2026-10-21', moment: 'soir', titre: 'Soupe', portions: 4, etat: 'inscrit', mc_planning_id: '9', ...o });
+    const mc = [{ mc_id: '9', date: '2026-10-21', titre: 'Soupe', data: {} }, { mc_id: '10', date: '2026-10-21', titre: 'Quiche', data: { order: 0 } }];
+    assert.deepEqual(plain(M.fusionner([prevu()], mc).map((p) => p.mc_id)), ['10', 't:a']);
+    assert.deepEqual(plain(M.fusionner([prevu({ etat: 'a_retirer' })], mc).map((p) => p.mc_id)), ['10']);
+    assert.deepEqual(plain(M.fusionner([prevu({ etat: 'erreur', erreur: 'Retrait refusé : 500' })], mc).map((p) => p.mc_id)), ['10']);
+    assert.deepEqual(plain(M.fusionner([prevu({ moment: 'soir' }), prevu({ id: 'b', moment: 'midi', mc_planning_id: null })], []).map((p) => p.mc_id)), ['t:b', 't:a']);
+  });
+  test('ajouter deux fois la même recette la remplace ; planifiée, elle prend la place de l\'ajout direct', () => {
+    const seule = { ref: 'rec:s:1', recette: 's:1', date: null, titre: 'Soupe', portions: 4, lignes: [] };
+    const l1 = M.fusionnerEnvois([seule], [{ ...seule, portions: 2 }], 'q');
+    assert.equal(l1.length, 1);
+    assert.equal(l1[0].portions, 2);
+    const l2 = M.fusionnerEnvois(l1, [{ ref: 'mc:t:a', recette: 's:1', date: '2026-10-21', titre: 'Soupe', portions: 4, lignes: [] }], 'q');
+    assert.deepEqual(plain(l2.map((e) => e.ref)), ['mc:t:a']);
+  });
+  test('portions changées dans les courses : les quantités suivent, 0 retire la recette', () => {
+    const l = [{ ref: 'x', portions: 4, lignes: [{ nom: 'riz', quantite: '300', unite: 'g' }] }, { ref: 'y', portions: 4, lignes: [] }];
+    assert.equal(M.changerPortionsEnvoi(l, 'x', 6)[0].lignes[0].quantite, '450');
+    assert.deepEqual(plain(M.changerPortionsEnvoi(l, 'x', 0).map((e) => e.ref)), ['y']);
+  });
+  test('le vidage du dimanche garde les repas des jours suivants', () => {
+    const dim = new Date('2026-11-29T18:00:00');
+    const e = [{ ref: 'a', date: '2026-11-28' }, { ref: 'b', date: '2026-11-30' }, { ref: 'c', envoye_le: '2026-11-25T12:00:00' }, { ref: 'd', envoye_le: '2026-11-29T12:00:00' }];
+    assert.deepEqual(plain(M.envoisGardes(e, dim).map((x) => x.ref)), ['b', 'd']);
+  });
+});
