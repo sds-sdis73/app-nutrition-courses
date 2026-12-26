@@ -1,0 +1,26 @@
+/* Module « Électroménager » : un bloc par appareil et la carte de l'Accueil. */
+.elm { display: grid; gap: 12px; }
+.elm-bloc { padding: 16px 18px; display: grid; gap: 12px; min-width: 0; align-content: start; }
+.elm-bloc p { margin: 0; }
+.elm-titre { margin: 0; font-size: 19px; font-family: var(--display); font-weight: 400; display: flex; align-items: center; gap: 8px; }
+.elm-titre svg { width: 22px; height: 22px; color: var(--primary); }
+.elm-gros { font-family: var(--display); font-size: 30px; line-height: 1.1; }
+.elm-actif, .acc-d-electro { background: var(--d-electro, var(--surface)); }
+:root[data-univers="ferme"] { --d-electro: #F3E3C4; }
+:root[data-univers="ferme"] .elm-bloc:not(.elm-actif) .btn:not(.primary) { background: var(--bg); }
+.elm-doux { color: var(--muted); }
+.elm-actif .elm-doux { color: color-mix(in srgb, var(--ink) 75%, transparent); }
+.elm-alerte { color: var(--danger, #c0392b); }
+.elm-boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.elm-boutons .btn { flex: 1 1 auto; }
+.elm-progres { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
+.elm-progres i { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
+.elm-etapes { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+.elm-etapes a { color: var(--primary); overflow-wrap: anywhere; }
+.elm-note { margin: 0 4px; }
+.elm-acc { display: grid; gap: 2px; }
+.elm-acc + .elm-acc { margin-top: 10px; }
+
+:root.ordi .elm { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+:root.ordi .elm-note { grid-column: 1 / -1; }
+:root.ordi .elm-boutons .btn { flex: 0 1 auto; }

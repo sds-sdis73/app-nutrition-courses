@@ -8,6 +8,7 @@
 //  4. Tâches à faire : en retard et du jour, cochables d'ici.
 //  5. Météo : la station du foyer (carte fournie par le module meteo, rangé dans Plus ; se met à jour seule).
 //  6. Robot : son état et ses alertes (carte fournie par le module robot ; absente tant qu'aucun robot n'est relié).
+//  7. Électroménager : four et lave-vaisselle (carte fournie par le module electromenager ; seulement quand un appareil tourne ou a fini).
 // Le code de la maison n'est demandé qu'ici, une fois par appareil, et gardé sur l'appareil (module poele-edilkamin).
 
 const PHASES_POELE = { 0: 'Éteint', 1: 'Allumage', 2: 'En chauffe', 3: 'Extinction', 4: 'Refroidissement', 5: 'Nettoyage final' };
@@ -154,6 +155,10 @@ function carteMeteo() {
 function carteRobot() {
   try { return Modules.get('robot')?.expose?.carteAccueil?.() || ''; } catch (e) { console.warn('carte robot', e); return ''; }
 }
+// Carte Électroménager : fournie par le module electromenager (vide quand tout est à l'arrêt).
+function carteElectro() {
+  try { return Modules.get('electromenager')?.expose?.carteAccueil?.() || ''; } catch (e) { console.warn('carte électroménager', e); return ''; }
+}
 
 function carteRepas() {
   const C = Modules.get('cuisine-mc')?.expose;
@@ -261,10 +266,10 @@ function rendu() {
   const jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const salutation = `<header class="acc-salut"><h1>${salut}${nom ? ` ${esc(nom)}` : ''}</h1><p class="muted">${esc(jour.charAt(0).toUpperCase() + jour.slice(1))}</p></header>`;
   // Ordinateur : Poêle, Énergie et Repas sur une ligne ; dessous, la semaine qui vient avec toutes les tâches.
-  if (Ecran.ordi()) return `<div class="acc acc-ordi">${salutation}<div class="acc-haut">${cartePoele()}${carteMeteo()}${carteEnergie()}${carteRepasOrdi()}${carteRobot()}</div>${carteProchainsJours()}</div>`;
+  if (Ecran.ordi()) return `<div class="acc acc-ordi">${salutation}<div class="acc-haut">${cartePoele()}${carteMeteo()}${carteEnergie()}${carteRepasOrdi()}${carteElectro()}${carteRobot()}</div>${carteProchainsJours()}</div>`;
   return `<div class="acc">
     ${salutation}
-    ${cartePoele()}${carteMeteo()}${carteEnergie()}${carteRepas()}${carteTaches()}${carteRobot()}
+    ${cartePoele()}${carteMeteo()}${carteEnergie()}${carteRepas()}${carteTaches()}${carteElectro()}${carteRobot()}
   </div>`;
 }
 
