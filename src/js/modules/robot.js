@@ -208,11 +208,13 @@ function redessiner() {
   const el = $('[data-acc-robot]');
   if (el) el.outerHTML = carteAccueil();
 }
-const affiche = () => (state.tab === 'robot' || state.tab === 'accueil') && typeof document !== 'undefined' && !document.hidden;
+// Écrans où le robot est visible : le sien, et sa carte dans l'Accueil et l'Électroménager.
+const visibleIci = () => ['robot', 'accueil', 'electromenager'].includes(state.tab);
+const affiche = () => visibleIci() && typeof document !== 'undefined' && !document.hidden;
 function relire() {
   if (!affiche() || !cx) return;
   const age = cx.etat_le ? Date.now() - Date.parse(cx.etat_le) : Infinity;
-  if (age > (state.tab === 'accueil' ? 60e3 : cx.etat?.phase === 'base' && !cx.etat?.tache ? 30e3 : 10e3)) lire(false);
+  if (age > (state.tab !== 'robot' ? 60e3 : cx.etat?.phase === 'base' && !cx.etat?.tache ? 30e3 : 10e3)) lire(false);
   if (state.tab === 'robot') {
     if (vue === 'nettoyer') lireCarte(false);
     if (vue === 'entretien') lireHistorique();
@@ -223,7 +225,7 @@ function relire() {
 function programmer() {
   if (minuteur) return;
   minuteur = setInterval(() => {
-    if (state.tab !== 'robot' && state.tab !== 'accueil') { clearInterval(minuteur); minuteur = null; return; }
+    if (!visibleIci()) { clearInterval(minuteur); minuteur = null; return; }
     relire();
   }, 10e3);
 }
@@ -655,8 +657,7 @@ const FAITS = { pause: 'Robot en pause', reprendre: 'Le robot reprend', arreter:
 Modules.register({
   id: 'robot',
   onglet: 'plus',
-  segment: 'Robot',
-  ordre: 6.5,
+  parent: 'electromenager', // pas de ligne dans Plus : l'écran s'ouvre depuis l'Électroménager
   icone: ICO,
   description: 'Robot aspirateur : pièces, modes, programmes et alertes',
   libelle: 'Robot',

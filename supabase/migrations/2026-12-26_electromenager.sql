@@ -1,7 +1,7 @@
 -- Tribu : module « Électroménager » (four Electrolux et lave-vaisselle LG du foyer, par les accès officiels des deux marques).
 -- Idempotente : peut être rejouée sans risque. Aucune donnée existante n'est modifiée.
 --
--- electro_appareils : un appareil par marque et son dernier état, écrits par la fonction electromenager ; lisibles par le foyer.
+-- electro_appareils : un appareil par marque, ce qu'il sait faire (fonctions) et son dernier état, écrits par la fonction electromenager ; lisibles par le foyer.
 -- electro_secrets   : jetons et numéro d'appareil chiffrés par la fonction ; AUCUNE règle d'accès : seul le serveur les lit.
 
 create table if not exists public.electro_appareils (
@@ -10,6 +10,7 @@ create table if not exists public.electro_appareils (
   nom text not null,
   modele text not null default '',
   commandes text[] not null default '{}',
+  fonctions jsonb not null default '{}',
   statut text not null default 'ok' check (statut in ('ok', 'reconnexion')),
   etat jsonb,
   etat_le timestamptz,
@@ -18,6 +19,7 @@ create table if not exists public.electro_appareils (
   updated_at timestamptz not null default now(),
   primary key (foyer_id, marque)
 );
+alter table public.electro_appareils add column if not exists fonctions jsonb not null default '{}';
 alter table public.electro_appareils enable row level security;
 drop policy if exists "foyer_lecture" on public.electro_appareils;
 create policy "foyer_lecture" on public.electro_appareils for select to authenticated using (foyer_id = (select mon_foyer()));

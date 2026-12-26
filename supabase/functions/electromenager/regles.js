@@ -1,8 +1,10 @@
 // Module « Électroménager » : accès officiels d'Electrolux (Electrolux Group API) et de LG (ThinQ Connect), sans réseau propre
 // (fetch est fourni), pour être essayé par les tests unitaires. Chemins et formats repris des bibliothèques officielles
 // « electrolux-group-developer-sdk » 0.7.2 et « thinqconnect » 1.0.15 (licence Apache 2.0).
-//   • Four : lecture et ARRÊT seulement. Aucun démarrage ni réglage à distance, par choix de sécurité.
-//   • Lave-vaisselle : lecture, démarrage du programme choisi sur l'appareil, arrêt.
+// Ce que chaque modèle accepte (modes, bornes, réglages) est décrit par fonctions.js, à partir de ce que la marque déclare.
+//   • Four : allumage, modes, température, durée, départ différé, arrêt, réglages. Les règles de sécurité de l'allumage sont dans index.ts (cuire).
+//   • Lave-vaisselle : toutes les commandes et réglages que LG déclare modifiables. Le programme se choisit sur l'appareil si LG ne l'ouvre pas.
+import { COURSES_LV, fonctionsFour, fonctionsLV, imbriquer, lisible, nombre, nomProgramme, valeursReglages } from './fonctions.js';
 
 export const ELECTROLUX = 'https://api.developer.electrolux.one/api/v1';
 export const LG = 'https://api-eic.lgthinq.com'; // région Europe
@@ -16,7 +18,6 @@ export const perime = (quand, s) => !quand || Date.now() - Date.parse(quand) > s
 export class ErreurElectro extends Error { constructor(message, type) { super(message); this.type = type; } }
 
 const objet = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
-const nombre = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Number(x));
 const iso = (ms) => new Date(ms).toISOString();
 
 // Échéance inscrite dans un jeton JWT (millisecondes), ou null.
@@ -78,41 +79,34 @@ export class Electrolux {
     const l = await this.appel('appliances');
     const a = (Array.isArray(l) ? l : []).find((x) => ['OV', 'SO'].includes(x.applianceType));
     if (!a) return null;
-    let modele = '';
-    try { modele = (await this.appel(`appliances/${encodeURIComponent(a.applianceId)}/info`))?.applianceInfo?.model || ''; } catch { /* facultatif */ }
-    return { id: String(a.applianceId), nom: a.applianceName || 'Four', modele: String(modele), commandes: ['STOP'] };
+    const info = await this.appel(`appliances/${encodeURIComponent(a.applianceId)}/info`);
+    return { id: String(a.applianceId), nom: a.applianceName || 'Four', modele: String(info?.applianceInfo?.model || ''), ...fonctionsFour(info?.capabilities) };
   }
 
-  async lire(appareil) { return lireFour(await this.appel(`appliances/${encodeURIComponent(appareil.id)}/state`)); }
+  async lire(appareil) { return lireFour(await this.appel(`appliances/${encodeURIComponent(appareil.id)}/state`), Date.now(), appareil.fonctions); }
 
+  // Un ordre à la fois. Les appareils d'identifiant « 1: » attendent une liste (règle de la bibliothèque officielle).
+  async envoyer(appareil, ordre) {
+    await this.appel(`appliances/${encodeURIComponent(appareil.id)}/command`, { method: 'PUT', corps: appareil.id.startsWith('1:') ? { commands: [ordre] } : ordre });
+  }
   async commander(appareil, nom, etat) {
-    if (nom !== 'STOP') throw new ErreurElectro('Le four ne se démarre pas à distance.', 'refus');
-    const ordre = { executeCommand: 'STOPRESET' };
-    await this.appel(`appliances/${encodeURIComponent(appareil.id)}/command`, { method: 'PUT', corps: etat?.cavite ? { [etat.cavite]: ordre } : ordre });
+    if (!appareil.commandes?.includes(nom) && nom !== 'STOP') throw new ErreurElectro('Ce four n\'accepte pas cette commande à distance.', 'refus');
+    const ordre = { executeCommand: nom === 'STOP' ? 'STOPRESET' : nom };
+    await this.envoyer(appareil, etat?.cavite ? { [etat.cavite]: ordre } : ordre);
   }
+  async poser(appareil, champ, valeur) { const c = appareil.fonctions?.cavite; await this.envoyer(appareil, c ? { [c]: { [champ]: valeur } } : { [champ]: valeur }); }
+  async regler(appareil, r, valeur) { await this.envoyer(appareil, imbriquer(r.chemin, valeur)); }
 }
 
-const PROGRAMMES_FOUR = {
-  AIR_FRY: 'Friture à air', AIR_SOUS_VIDE: 'Sous vide à l\'air', AUGRATIN: 'Gratin', BAKE: 'Cuisson', BOTTOM: 'Sole', BREAD_BAKING: 'Pain', BROIL: 'Gril',
-  CATALYTIC_CLEANING: 'Nettoyage catalyse', CONVENTIONAL_BAKE: 'Chaleur tournante', CONVENTIONAL_COOKING: 'Cuisson traditionnelle', CONVENTIONAL_ROAST: 'Rôtissage chaleur tournante',
-  DEFROST: 'Décongélation', DEHYDRATE: 'Déshydratation', DESCALING: 'Détartrage', DOUGH_PROOFING: 'Levée de pâte', DRYING: 'Séchage', FROZEN_FOODS: 'Plats surgelés',
-  FULL_STEAM: 'Tout vapeur', GRILL: 'Gril', HOT_AIR_BOTTOM: 'Air chaud et sole', HOT_AIR_BROIL: 'Air chaud et gril', HOT_AIR_TOP_BOTTOM: 'Air chaud, voûte et sole',
-  KEEP_WARM: 'Maintien au chaud', MICROWAVE: 'Micro-ondes', MOIST_FAN_BAKE: 'Chaleur tournante humide', MULTI_RACK: 'Plusieurs niveaux', PASTA: 'Pâtes', PIES: 'Tartes', PIZZA: 'Pizza',
-  PLATE_WARMING: 'Chauffe-plats', PRESERVING: 'Stérilisation', PYRO_CLEAN_INTENSE: 'Pyrolyse intense', PYRO_CLEAN_LIGHT: 'Pyrolyse rapide', PYRO_CLEAN_NORMAL: 'Pyrolyse', SELF_CLEAN: 'Autonettoyage',
-  SLOW_COOKING: 'Cuisson basse température', SOUS_VIDE: 'Sous vide', STEAM_BAKE: 'Cuisson vapeur', STEAM_CLEAN: 'Nettoyage vapeur', STEAM_CLEAN_PLUS: 'Nettoyage vapeur renforcé',
-  STEAM_HIGH: 'Vapeur forte', STEAM_LOW: 'Vapeur douce', STEAM_MEDIUM: 'Vapeur moyenne', STEAM_ROAST: 'Rôtissage vapeur', STEAMIFY: 'Steamify', TOP_BOTTOM: 'Voûte et sole',
-  TRUE_FAN: 'Chaleur tournante', TURBO_GRILL: 'Turbo gril', WATER_BATH: 'Bain-marie', YOGHURT: 'Yaourts',
-};
-// Code inconnu : rendu lisible plutôt que caché.
-const lisible = (code) => { const t = String(code).replace(/_/g, ' ').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
 const PHASES_FOUR = {
   OFF: ['arret', 'Éteint'], IDLE: ['arret', 'À l\'arrêt'], READY_TO_START: ['pret', 'Prêt'], DELAYED_START: ['differe', 'Départ différé'],
   RUNNING: ['marche', 'En marche'], PAUSED: ['pause', 'En pause'], END_OF_CYCLE: ['fini', 'Cuisson terminée'], ALARM: ['alarme', 'Alarme'],
 };
 
-// État commun aux deux appareils : { enLigne, phase, libelle, programme, fin, depart, temperature, consigne, porte, distance, alertes }.
+// État commun aux deux appareils : { enLigne, phase, libelle, programme, fin, depart, temperature, consigne, porte, distance, alertes, valeurs }.
+// distance : l'appareil accepte d'être lancé à distance. Pour le four, seul « ENABLED » le permet. code, cible, duree, attente, sonde : réglage de cuisson tel que lu.
 // enLigne = false : l'appareil n'est pas joignable, on ne sait PAS s'il chauffe.
-export function lireFour(s, t = Date.now()) {
+export function lireFour(s, t = Date.now(), fonctions = null) {
   const rep = objet(s?.properties?.reported);
   if (String(s?.connectionState ?? rep.connectivityState ?? '').toLowerCase() === 'disconnected') return { enLigne: false };
   const cavites = ['upperOven', 'bottomOven'].filter((k) => rep[k] && typeof rep[k] === 'object');
@@ -127,12 +121,14 @@ export function lireFour(s, t = Date.now()) {
   const utile = enCours || phase === 'differe' || phase === 'pret';
   return {
     enLigne: true, phase, libelle, cavite,
-    programme: utile && p.program ? PROGRAMMES_FOUR[String(p.program).toUpperCase()] || lisible(p.program) : null,
+    programme: utile && p.program && p.program !== 'KEY_ERROR' ? nomProgramme(p.program) : null,
     fin: enCours && reste > 0 ? iso(t + reste * 1000) : null,
     depart: phase === 'differe' && attente > 0 ? iso(t + attente * 1000) : enCours && depuis > 0 ? iso(t - depuis * 1000) : null,
     temperature: nombre(p.displayTemperatureC), consigne: utile ? nombre(p.targetTemperatureC) : null,
     porte: /^OPEN/i.test(p.doorState || '') ? 'ouverte' : /^CLOSED/i.test(p.doorState || '') ? 'fermee' : null,
-    distance: rep.remoteControl ? !['DISABLED', 'TEMPORARY_LOCKED'].includes(String(rep.remoteControl).toUpperCase()) : null,
+    distance: rep.remoteControl ? String(rep.remoteControl).toUpperCase() === 'ENABLED' : null,
+    code: p.program ? String(p.program) : null, cible: nombre(p.targetTemperatureC), duree: nombre(p.targetDuration), attente, sonde: /^INSERTED/i.test(p.foodProbeInsertionState || ''), consigneSonde: nombre(p.targetFoodProbeTemperatureC),
+    valeurs: valeursReglages(fonctions, rep),
     alertes: (Array.isArray(rep.alerts) ? rep.alerts : []).map((a) => String(a?.code ?? a)).filter(Boolean).slice(0, 5).map((c) => `Alerte : ${lisible(c)}`),
   };
 }
@@ -175,13 +171,12 @@ export class ThinQ {
     const l = await this.appel('devices');
     const a = (Array.isArray(l) ? l : []).find((x) => x?.deviceInfo?.deviceType === 'DEVICE_DISH_WASHER');
     if (!a) return null;
-    let commandes = [];
-    try { commandes = commandesLV(await this.appel(`devices/${encodeURIComponent(a.deviceId)}/profile`)); } catch (e) { if (e.type === 'auth') throw e; }
-    return { id: String(a.deviceId), nom: a.deviceInfo.alias || 'Lave-vaisselle', modele: String(a.deviceInfo.modelName || ''), commandes };
+    const profil = await this.appel(`devices/${encodeURIComponent(a.deviceId)}/profile`);
+    return { id: String(a.deviceId), nom: a.deviceInfo.alias || 'Lave-vaisselle', modele: String(a.deviceInfo.modelName || ''), ...fonctionsLV(profil) };
   }
 
   async lire(appareil) {
-    try { return lireLV(await this.appel(`devices/${encodeURIComponent(appareil.id)}/state`)); } catch (e) {
+    try { return lireLV(await this.appel(`devices/${encodeURIComponent(appareil.id)}/state`), Date.now(), appareil.fonctions); } catch (e) {
       if (e.type === 'horsligne') return { enLigne: false };
       throw e;
     }
@@ -189,15 +184,13 @@ export class ThinQ {
 
   async commander(appareil, nom) {
     if (!appareil.commandes?.includes(nom)) throw new ErreurElectro('Ce modèle n\'accepte pas cette commande à distance.', 'refus');
-    await this.appel(`devices/${encodeURIComponent(appareil.id)}/control`, { operation: { dishWasherOperationMode: nom } });
+    await this.envoyer(appareil, { operation: { dishWasherOperationMode: nom } });
   }
+  async envoyer(appareil, ordre) { await this.appel(`devices/${encodeURIComponent(appareil.id)}/control`, ordre); }
+  async differer(appareil, heures) { await this.envoyer(appareil, { timer: { relativeHourToStart: heures } }); }
+  async regler(appareil, r, valeur) { await this.envoyer(appareil, imbriquer(r.chemin, valeur)); }
 }
 const premier = (x) => objet(Array.isArray(x) ? x[0] : x);
-// Commandes que LG déclare modifiables pour ce modèle (START, STOP…).
-export function commandesLV(profil) {
-  const w = premier(profil?.property).operation?.dishWasherOperationMode?.value?.w;
-  return (Array.isArray(w) ? w : []).filter((x) => ['START', 'STOP'].includes(x));
-}
 
 const PHASES_LV = {
   POWER_OFF: ['arret', 'Éteint'], SLEEP: ['arret', 'Éteint'], CANCEL: ['arret', 'Annulé'], INITIAL: ['pret', 'Prêt'], STANDBY: ['pret', 'Prêt'], POWER_ON: ['pret', 'Prêt'],
@@ -205,11 +198,7 @@ const PHASES_LV = {
   DONE: ['fini', 'Vaisselle terminée'], ERROR: ['alarme', 'Erreur'], POWER_FAIL: ['alarme', 'Coupure de courant'], RUNNING: ['marche', 'Lavage'], DETECTING: ['marche', 'Analyse de la charge'],
   PREWASH: ['marche', 'Prélavage'], RINSING: ['marche', 'Rinçage'], DRYING: ['marche', 'Séchage'], NIGHT_DRY: ['marche', 'Séchage de nuit'], CLEANING: ['marche', 'Lavage'], SOFTENING: ['marche', 'Adoucissement'],
 };
-const COURSES_LV = {
-  AUTO: 'Auto', DELICATE: 'Délicat', DOWNLOAD_CYCLE: 'Programme téléchargé', ECO: 'Éco', EXPRESS: 'Express', HEAVY: 'Intensif', MACHINE_CLEAN: 'Nettoyage de la machine', NORMAL: 'Normal',
-  QUICK: 'Rapide', REFRESH: 'Rafraîchir', RINSE: 'Rinçage', SHORT_MODE: 'Court', SPRAY: 'Jets', STEAM: 'Vapeur', TURBO: 'Turbo',
-};
-export function lireLV(s, t = Date.now()) {
+export function lireLV(s, t = Date.now(), fonctions = null) {
   const p = premier(s);
   const code = String(p.runState?.currentState ?? '').toUpperCase();
   const m = objet(p.timer);
@@ -227,6 +216,7 @@ export function lireLV(s, t = Date.now()) {
     temperature: null, consigne: null,
     porte: /^OPEN/i.test(p.doorStatus?.doorState || '') ? 'ouverte' : /^CLOSE/i.test(p.doorStatus?.doorState || '') ? 'fermee' : null,
     distance: typeof p.remoteControlEnable?.remoteControlEnabled === 'boolean' ? p.remoteControlEnable.remoteControlEnabled : null,
+    valeurs: valeursReglages(fonctions, p),
     alertes: p.dishWashingStatus?.rinseRefill === true ? ['Liquide de rinçage à remplir'] : [],
   };
 }
@@ -258,5 +248,9 @@ export function nouveautes(marque, avant, apres, t = Date.now()) {
   for (const a of apres.alertes || []) if (!(avant.alertes || []).includes(a)) l.push({ cle: `a${a.replace(/\W+/g, '').slice(0, 40)}`, type: 'electro_alerte', titre: four ? 'Four' : 'Lave-vaisselle', corps: a });
   return l;
 }
-// La commande a-t-elle produit son effet ?
-export const obtenu = (nom, etat) => !!etat?.enLigne && (nom === 'START' ? ['marche', 'differe'].includes(etat.phase) : ['arret', 'pret', 'fini', 'pause'].includes(etat.phase));
+// La commande a-t-elle produit son effet ? Éteint, le lave-vaisselle peut se déconnecter : c'est l'effet attendu.
+const EFFETS = {
+  START: ['marche', 'differe'], RESUME: ['marche'], PAUSE: ['pause'], OFF: ['arret'], POWER_OFF: ['arret'],
+  ON: ['pret', 'marche', 'fini'], POWER_ON: ['pret', 'fini'], WAKE_UP: ['pret', 'fini'], DIFFERER: ['differe'], STOP: ['arret', 'pret', 'fini', 'pause'],
+};
+export const obtenu = (nom, etat) => (!etat?.enLigne ? nom === 'POWER_OFF' : !EFFETS[nom] || EFFETS[nom].includes(etat.phase));
