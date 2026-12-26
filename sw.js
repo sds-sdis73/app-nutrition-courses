@@ -1,5 +1,5 @@
 /* Service worker Tribu : ouverture hors ligne, cache des fichiers de l'app, notifications push. */
-const CACHE = 'tt-shell-v12';
+const CACHE = 'tt-shell-v13';
 const SHELL = ['./', './index.html', './forme-data.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'];
 

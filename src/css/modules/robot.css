@@ -1,0 +1,91 @@
+/* Module « Robot » : état, carte, choix des pièces, programmes, réglages. */
+.rb { display: grid; gap: 12px; }
+.rb-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.rb-bloc { padding: 16px 18px; display: grid; gap: 12px; min-width: 0; }
+.rb-bloc p { margin: 0; }
+.rb-titre { margin: 0; font-size: 19px; font-family: var(--display); font-weight: 400; display: flex; align-items: center; gap: 8px; }
+.rb-titre svg { width: 20px; height: 20px; color: var(--primary); }
+.rb-gros { margin: 0; font-family: var(--display); font-weight: 400; font-size: 32px; line-height: 1.1; }
+.rb-etat { background: var(--d-robot, var(--surface)); gap: 10px; }
+.rb-doux { color: var(--muted); }
+.rb-alerte { color: var(--danger, #c0392b); }
+.rb-avis { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 10px 12px; border-radius: 14px; background: #F6D9C9; color: #6B2A10; }
+.rb-avis > div { display: grid; gap: 2px; }
+.rb-boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.rb-boutons .btn { flex: 1 1 auto; }
+.rb-deux { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.rb-progres { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
+.rb-progres i { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
+.rb-progres i.bas { background: var(--danger, #c0392b); }
+.rb-puces { flex-wrap: wrap; overflow: visible; padding: 0; }
+:root[data-univers="ferme"] .rb-bloc .chip, :root[data-univers="ferme"] .sheet .rb-puces .chip { background: var(--bg); }
+:root[data-univers="ferme"] .rb-bloc:not(.rb-etat) .btn:not(.primary) { background: var(--bg); }
+.rb-vues { gap: 6px; padding-inline: 0; }
+.rb-vues .chip { flex: 1 0 auto; padding-inline: 9px; justify-content: center; }
+:root[data-univers="ferme"] .rb-bloc .chip[aria-pressed="true"], :root[data-univers="ferme"] .sheet .rb-puces .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.rb-champ { display: grid; gap: 6px; }
+.rb-champ > span { font-weight: 600; color: var(--muted); }
+.rb-choix .seg { margin: 0; }
+
+/* Carte */
+.rb-carte { display: block; width: 100%; height: auto; max-height: 62vh; -webkit-user-select: none; user-select: none; }
+.rb-carte image { image-rendering: pixelated; }
+.rb-carte[data-act] { cursor: pointer; }
+.rb-dessine { touch-action: none; cursor: crosshair; }
+.rb-nom { text-anchor: middle; fill: #4A4238; font-weight: 600; pointer-events: none; }
+.rb-nom.pris { fill: #fff; }
+.rb-zone { fill: #3E6B3A; fill-opacity: .55; stroke: #3E6B3A; stroke-width: var(--e); }
+.rb-interdit { fill: #B8431C; fill-opacity: .28; stroke: #B8431C; stroke-width: var(--e); }
+.rb-sec { fill: #4F86B5; fill-opacity: .28; stroke: #4F86B5; stroke-width: var(--e); }
+.rb-mur { stroke: #B8431C; stroke-width: calc(var(--e) * 1.6); stroke-linecap: round; }
+.rb-trace { fill: none; stroke: #fff; stroke-linejoin: round; stroke-linecap: round; opacity: .9; }
+.rb-p-base { fill: #3E6B3A; stroke: #fff; stroke-width: calc(var(--e) * .7); }
+.rb-p-robot { fill: #2B2620; stroke: #fff; stroke-width: calc(var(--e) * .7); }
+
+.rb-coupe { stroke: #2B2620; stroke-width: calc(var(--e) * 1.4); stroke-dasharray: calc(var(--e) * 3) calc(var(--e) * 2); stroke-linecap: round; }
+
+.rb-retard { background: #F6D9C9; color: #6B2A10; border-radius: 99px; padding: 2px 9px; white-space: nowrap; }
+
+/* Pilotage manuel */
+.rb-manette { display: grid; grid-template: "g a d" 84px "g b d" 84px / 1fr 1fr 1fr; gap: 10px; max-width: 340px; width: 100%; margin: 4px auto; }
+.rb-manette .btn { height: 100%; font-size: 30px; padding: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:root[data-univers="ferme"] .rb-manette .btn, :root[data-univers="ferme"] [data-rb-ordre] .btn.small { background: var(--bg); }
+.rb-m-avant { grid-area: a; } .rb-m-gauche { grid-area: g; } .rb-m-droite { grid-area: d; } .rb-m-arriere { grid-area: b; }
+
+/* Listes */
+.rb-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rb-ligne { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+button.rb-ligne { cursor: pointer; }
+.rb-ligne > i, .rb-rond { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--primary); }
+.rb-ligne > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.rb-ligne > svg { width: 18px; height: 18px; color: var(--muted); }
+.rb-rond.interdits, .rb-rond.murs { background: #B8431C; }
+.rb-rond.sansSerpillere { background: #4F86B5; }
+.rb-prog { display: grid; gap: 6px; justify-items: start; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.rb-prog:last-child { border-bottom: 0; padding-bottom: 0; }
+.rb-prog > .row { width: 100%; }
+.rb-usure { display: grid; gap: 6px; justify-items: start; }
+.rb-usure > .row, .rb-usure > .rb-progres { width: 100%; }
+.rb-histo { gap: 8px; }
+.rb-reglages { display: grid; gap: 14px; }
+.rb-reglage { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; }
+.rb-reglage select.input { width: auto; max-width: 52%; min-height: 42px; }
+.rb-jours { display: flex; gap: 6px; }
+.rb-jours label { flex: 1; position: relative; }
+.rb-jours input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.rb-jours span { display: grid; place-items: center; height: 44px; border-radius: 12px; background: var(--bg); font-weight: 600; }
+.rb-jours input:checked + span { background: var(--primary); color: var(--on-primary); }
+.rb-jours input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+.rb-acc-etat { font-family: var(--display); font-size: 24px; line-height: 1.15; }
+.acc-d-robot { background: var(--d-robot, var(--surface)); }
+:root[data-univers="ferme"] { --d-robot: #E6E1EA; }
+
+/* Ordinateur : la carte à gauche, les choix à droite. */
+:root.ordi .rb { grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr); gap: 18px; align-items: start; }
+:root.ordi .rb > .rb-etat, :root.ordi .rb > .rb-vues, :root.ordi .rb-large { grid-column: 1 / -1; }
+:root.ordi .rb-col { gap: 18px; }
+:root.ordi .rb-large { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-items: start; }
+:root.ordi .rb-seul { grid-template-columns: minmax(0, 560px); }
+:root.ordi .rb-boutons .btn { flex: 0 1 auto; }
+:root.ordi .rb-carte { max-height: 68vh; }
+:root.ordi .rb-edition .rb-carte { max-height: 56vh; }
