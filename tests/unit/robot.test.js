@@ -227,3 +227,73 @@ test('écran : demande envoyée, acceptée par les règles du serveur', async ()
   assert.equal(R.validerNettoyage(plain(M().demandeActuelle('zones', {}, [[0, 0, 900, 900]], g))).mode, 'aspirer');
   assert.equal(R.validerNettoyage(plain(M().demandeActuelle('tout', {}, [], g))).mode, 'auto');
 });
+
+// --- Carte modifiée, pilotage manuel, rinçage ---
+test('couper et réunir : coupe prolongée jusqu\'aux murs, refus du robot expliqués', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  const c = await nuage.carte(robot);
+  const m = R.modificationCarte('couper', { id: 1, trait: [-1500, -1000, -1500, 0] }, c);
+  assert.deepEqual(m.touchees, [1]);
+  const [x0, y0, x1, y1, id] = m.donnees.dsrid;
+  assert.equal(id, 1); assert.equal(m.donnees.mapid, 7);
+  assert.deepEqual([x0, x1], [-1500, -1500]);
+  assert.ok(Math.abs(y0 - -2900) <= 50 && Math.abs(y1 - 1100) <= 50, `de mur à mur : ${y0} à ${y1}`);
+  await R.modifierCarte(nuage, robot, m);
+  assert.equal((await nuage.carte(robot)).pieces.length, 5);
+  await assert.rejects(R.modifierCarte(nuage, robot, R.modificationCarte('couper', { id: 2, trait: [900, -2500, 900, -1000] }, c)), /trop petite/);
+  assert.throws(() => R.modificationCarte('couper', { id: 2, trait: [-1500, -1000, -1500, 0] }, c), /ne traverse pas/);
+  await R.modifierCarte(nuage, robot, R.modificationCarte('reunir', { ids: [1, 2] }, c));
+  assert.ok(!(await nuage.carte(robot)).pieces.some((p) => p.id === 2));
+  await assert.rejects(R.modifierCarte(nuage, robot, R.modificationCarte('reunir', { ids: [3, 4] }, c)), /ne se touchent pas/);
+  assert.throws(() => R.modificationCarte('reunir', { ids: [1, 1] }, c), /deux pièces/);
+  assert.throws(() => R.modificationCarte('couper', { id: 1 }, { ...c, nouvelle: true }), /nouvelle carte/);
+  assert.ok(faux);
+});
+
+test('ordre des pièces : fixé, retiré, second format', async () => {
+  const { R, nuage, robot } = await relie();
+  await R.modifierCarte(nuage, robot, R.modificationCarte('ordre', { ids: [3, 1, 2, 4] }, await nuage.carte(robot)));
+  const c = await nuage.carte(robot);
+  assert.deepEqual(plain(M().ordrePieces(c)), [3, 1, 2, 4]);
+  await R.modifierCarte(nuage, robot, R.modificationCarte('ordre', { ids: [] }, c));
+  assert.deepEqual(plain(M().ordrePieces(await nuage.carte(robot))), []);
+  const v2 = { ...c, ordre2: { 1: 2, 2: 1 } };
+  assert.deepEqual(R.modificationCarte('ordre', { ids: [2, 1] }, v2).donnees, { cleanareaorder: [{ 2: 1 }, { 1: 2 }] });
+  assert.deepEqual(plain(M().ordrePieces(v2)), [2, 1]);
+  assert.throws(() => R.modificationCarte('ordre', { ids: [] }, v2));
+});
+
+test('carte refaite : départ, réponse attendue, et refus de lancer une demande faite sur une autre carte', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  await assert.rejects(R.lancer(nuage, robot, { type: 'pieces', carte: 8, pieces: [{ id: 1, mode: 'aspirer' }] }), /autre carte/);
+  await assert.rejects(R.lancer(nuage, robot, { type: 'zones', carte: 8, zones: [[0, 0, 900, 900]], mode: 'aspirer' }), /autre carte/);
+  assert.ok(!faux.actions().some(([n]) => n === '4.1'));
+  assert.equal((await nuage.carte(robot)).nouvelle, false);
+  assert.deepEqual(await R.cartographier(nuage, robot), { confirme: true });
+  assert.deepEqual(faux.actions().at(-1), ['4.1', [{ piid: 1, value: 21 }]]);
+  assert.equal((await nuage.carte(robot)).nouvelle, true);
+  await assert.rejects(R.cartographier(nuage, robot), /en cours/);
+});
+
+test('pilotage manuel : vitesses bornées, refusé pendant un ménage', async () => {
+  const { R, faux, nuage, robot } = await relie();
+  await R.piloter(nuage, robot, 'debut'); await R.piloter(nuage, robot, 'gauche');
+  const envois = faux.actions().map(([, v]) => JSON.parse(v['4.15']));
+  assert.deepEqual(envois.map((e) => [e.spdv, e.spdw, e.audio]), [[0, 0, 'true'], [0, 45, 'false']]);
+  await assert.rejects(R.piloter(nuage, robot, 'toString'), /inconnu/);
+  faux.props['4.7'] = 1;
+  await assert.rejects(R.piloter(nuage, robot, 'debut'), /en cours/);
+});
+
+test('rinçage des serpillières : règle et valeur écrites ensemble, mode conservé', async () => {
+  const { R, nuage, robot } = await relie();
+  const p = await nuage.lire(robot, R.CLES_REGLAGES);
+  const lu = (q) => R.lireReglages(q).liste.find((x) => x.cle === 'frequenceLavage')?.valeur;
+  assert.equal(lu(p), 120);
+  const v = R.ecritureReglage('frequenceLavage', 215, p);
+  assert.deepEqual(v, { '4.50': '{"k":"BackWashType","v":2}', 4.23: (16 << 16) | (15 << 8) | 2 });
+  await nuage.ecrire(robot, v);
+  assert.equal(lu(await nuage.lire(robot, R.CLES_REGLAGES)), 215);
+  assert.equal(R.ecritureReglage('frequenceLavage', 300, p)['4.23'], (16 << 16) | 2);
+  assert.equal(lu({ ...p, 4.23: undefined }), undefined);
+});

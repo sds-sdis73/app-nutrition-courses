@@ -1739,6 +1739,14 @@ body.logged-out [data-act="ajout-rapide"] { display: none; }
 .rb-p-base { fill: #3E6B3A; stroke: #fff; stroke-width: calc(var(--e) * .7); }
 .rb-p-robot { fill: #2B2620; stroke: #fff; stroke-width: calc(var(--e) * .7); }
 
+.rb-coupe { stroke: #2B2620; stroke-width: calc(var(--e) * 1.4); stroke-dasharray: calc(var(--e) * 3) calc(var(--e) * 2); stroke-linecap: round; }
+
+/* Pilotage manuel */
+.rb-manette { display: grid; grid-template: "g a d" 84px "g b d" 84px / 1fr 1fr 1fr; gap: 10px; max-width: 340px; width: 100%; margin: 4px auto; }
+.rb-manette .btn { height: 100%; font-size: 30px; padding: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:root[data-univers="ferme"] .rb-manette .btn, :root[data-univers="ferme"] [data-rb-ordre] .btn.small { background: var(--bg); }
+.rb-m-avant { grid-area: a; } .rb-m-gauche { grid-area: g; } .rb-m-droite { grid-area: d; } .rb-m-arriere { grid-area: b; }
+
 /* Listes */
 .rb-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .rb-ligne { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
@@ -9979,8 +9987,10 @@ let choix = {};          // { [pièce]: { mode, aspiration, eau, passages, traje
 let zones = [];          // [[x0, y0, x1, y1]] en millimètres
 let general = { mode: 'aspirer', aspiration: 1, eau: 2, passages: 1, trajet: 1 };
 let progCharge = null;   // programme dont on modifie le contenu
-let edition = null;      // zones interdites en cours de modification { murs, interdits, sansSerpillere, outil }
+let edition = null;      // carte en cours de modification { murs, interdits, sansSerpillere, outil } ; pour couper ou réunir : + pieces, coupe
 let trait = null;        // tracé en cours au doigt ou à la souris
+let ordre = null;        // ordre des pièces en cours de modification
+let manuel = null;       // pilotage manuel : { sens, envoi }
 let occupe = '';         // libellé de la commande en cours
 let lecture = false, lectureCarte = false, minuteur = null, essaiCarte = 0, essaiDetails = 0;
 
@@ -10077,6 +10087,11 @@ function demandeActuelle(q, ch, z, g) {
   if (q === 'zones') return { type: 'zones', zones: z, ...g, mode: g.mode === 'auto' ? 'aspirer' : g.mode };
   return { type: 'tout', ...g };
 }
+// Ordre suivi par le robot, ou [] s'il décide seul.
+function ordrePieces(c) {
+  const rang = (id) => Number(c.ordre2 ? c.ordre2[id] : c.reglages?.[id]?.[3]) || 0;
+  return c.pieces.map((p) => p.id).filter(rang).sort((a, b) => rang(a) - rang(b));
+}
 
 // --- Données ---------------------------------------------------------------------
 const absente = (e) => /relation|does not exist|schema cache/i.test(e?.message || '');
@@ -10094,6 +10109,9 @@ async function charger(force, { horsLigne } = {}) {
 }
 const enLigne = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 const appeler = (action, corps = {}) => Foyer.invoke('robot', { action, ...corps });
+
+// La demande porte le numéro de la carte : le serveur refuse de la lancer sur une autre carte (autre étage, carte refaite).
+const demande = () => ({ ...demandeActuelle(quoi, choix, zones, general), ...(carte && quoi !== 'tout' ? { carte: carte.id } : {}) });
 
 async function lire(force) {
   if (!cx || cx.statut !== 'ok' || lecture || !enLigne()) return;
@@ -10176,7 +10194,9 @@ async function executer(nom, corps, fait) {
     const r = await appeler(corps.action, corps);
     if (r.cx) cx = { ...cx, ...r.cx };
     if (r.carte) recevoirCarte(r);
-    toast(r.confirme === false ? 'Commande envoyée, mais le robot n\'a pas répondu. Vérifie son état avant de recommencer.' : fait);
+    toast(r.confirme === false ? 'Commande envoyée, mais le robot n\'a pas répondu. Vérifie son état avant de recommencer.' : r.suspendus?.length ? `${fait}. Programmes à revoir, mis en pause : ${r.suspendus.join(', ')}` : fait);
+    if (r.suspendus?.length) programmes = programmes.map((p) => (r.suspendus.includes(p.nom) ? { ...p, actif: false } : p));
+    if (r.videe) { carte = null; carteLe = null; choix = {}; zones = []; }
     ok = true;
   } catch (e) { toast(e.message); if (/expiré/.test(e.message)) cx = { ...cx, statut: 'reconnexion' }; }
   occupe = '';
@@ -10227,6 +10247,7 @@ function dessinCarte(dessin) {
   const actives = new Set(cx.etat?.tache ? c.actives : []);
   const teintes = {};
   if (!edition && quoi === 'pieces') for (const [id, r] of Object.entries(choix)) teintes[id] = COULEURS[r.mode];
+  for (const id of edition?.pieces || []) teintes[id] = COULEURS.les_deux;
   if (!edition && quoi === 'tout') for (const p of c.pieces) teintes[p.id] = COULEURS[general.mode] || COULEURS.general;
   if (cx.etat?.tache && !Object.keys(teintes).length) for (const id of actives) teintes[id] = '#A9C2A0';
   const u = Math.max(g.l, g.h) / 100; // unité d'épaisseur : 1 % de la carte
@@ -10235,9 +10256,9 @@ function dessinCarte(dessin) {
   const trace = !edition && cx.etat?.tache ? c.trace.map((s) => { let d = ''; for (let i = 0; i < s.length; i += 2) { const [a, b] = g.vers(s[i], s[i + 1]); d += `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`; } return `<path class="rb-trace" d="${d}" style="stroke-width:${(0.35 * u).toFixed(2)}"/>`; }).join('') : '';
   const z = !edition && quoi === 'zones' ? zones : [];
   const etiquettes = c.pieces.map((p) => { const [a, b] = g.vers(p.x, p.y); return `<text class="rb-nom ${teintes[p.id] && teintes[p.id] !== '#A9C2A0' ? 'pris' : ''}" x="${a.toFixed(1)}" y="${(b + 1.2 * u).toFixed(1)}" style="font-size:${(3.9 * u).toFixed(2)}px">${esc(p.nom)}</text>`; }).join('');
-  return `<svg class="rb-carte ${dessin ? 'rb-dessine' : ''}" viewBox="0 0 ${g.l} ${g.h}" style="--e:${(0.7 * u).toFixed(2)}px" ${dessin ? `data-rb-dessin="${dessin}"` : quoi === 'pieces' ? 'data-act="robot-toucher"' : ''} role="img" aria-label="Carte du logement">
+  return `<svg class="rb-carte ${dessin ? 'rb-dessine' : ''}" viewBox="0 0 ${g.l} ${g.h}" style="--e:${(0.7 * u).toFixed(2)}px" ${dessin ? `data-rb-dessin="${dessin}"` : !edition && quoi === 'pieces' ? 'data-act="robot-toucher"' : ''} role="img" aria-label="Carte du logement">
     <image href="${imageCarte(c, g, teintes)}" width="${g.l}" height="${g.h}" preserveAspectRatio="none"/>
-    ${f.interdits.map((r) => rect(g, r, 'rb-interdit')).join('')}${f.sansSerpillere.map((r) => rect(g, r, 'rb-sec')).join('')}${f.murs.map((m) => ligne(g, m, 'rb-mur')).join('')}
+    ${f.interdits.map((r) => rect(g, r, 'rb-interdit')).join('')}${f.sansSerpillere.map((r) => rect(g, r, 'rb-sec')).join('')}${f.murs.map((m) => ligne(g, m, 'rb-mur')).join('')}${edition?.coupe ? ligne(g, edition.coupe, 'rb-coupe') : ''}
     ${trace}${etiquettes}
     ${z.map((r, i) => { const [a, b] = g.vers((r[0] + r[2]) / 2, (r[1] + r[3]) / 2); return `${rect(g, r, 'rb-zone')}<text class="rb-nom pris" x="${a.toFixed(1)}" y="${(b + 1.6 * u).toFixed(1)}" style="font-size:${(5 * u).toFixed(2)}px">${i + 1}</text>`; }).join('')}
     ${point(c.base, 'rb-p-base', 1.7)}${point(c.robot, 'rb-p-robot', 1.5)}
@@ -10289,7 +10310,9 @@ function alertes(e) {
 
 function blocCarte() {
   if (!carte) return `<section class="card rb-bloc"><p class="small">${lectureCarte ? 'Lecture de la carte…' : 'La carte du robot n\'a pas encore été lue.'}</p><button class="btn small" data-act="robot-carte-maj">Lire la carte</button></section>`;
-  return `<section class="card rb-bloc rb-b-carte">${dessinCarte(quoi === 'zones' ? 'zones' : null)}
+  const nouvelle = carte.nouvelle && !cx.etat?.tache ? `<div class="rb-avis"><div><b>Le robot a refait sa carte</b><span class="small">La garder remplace l'ancienne. Les programmes par pièce ou par zone seront à refaire.</span></div></div>
+    <div class="rb-boutons"><button class="btn primary" data-act="robot-carte-nouvelle" data-v="1" ${occupe ? 'disabled' : ''}>Garder la nouvelle</button><button class="btn" data-act="robot-carte-nouvelle" data-v="0" ${occupe ? 'disabled' : ''}>Revenir à l'ancienne</button></div>` : '';
+  return `<section class="card rb-bloc rb-b-carte">${nouvelle}${dessinCarte(quoi === 'zones' ? 'zones' : null)}
     <div class="row small"><span class="rb-doux grow">${quoi === 'zones' ? 'Trace un rectangle sur la carte.' : quoi === 'pieces' ? 'Touche une pièce pour la choisir.' : ''}</span><button class="btn small" data-act="robot-carte-maj" ${lectureCarte ? 'disabled' : ''}>${lectureCarte ? 'Lecture…' : 'Actualiser'}</button></div></section>`;
 }
 
@@ -10310,7 +10333,7 @@ function blocChoix() {
     n = Object.keys(choix).length;
     contenu = `<div class="chips rb-puces" role="group" aria-label="Pièces">${pieces.map((p) => `<button type="button" class="chip" data-act="robot-piece" data-id="${p.id}" aria-pressed="${!!choix[p.id]}">${esc(p.nom)}</button>`).join('')}</div>
       ${n ? `<ul class="rb-liste">${pieces.filter((p) => choix[p.id]).map((p) => `<li><button class="rb-ligne" data-act="robot-piece-regler" data-id="${p.id}"><i style="background:${COULEURS[choix[p.id].mode]}"></i><span><b>${esc(p.nom)}</b><span class="small muted">${esc(resumeReglage(choix[p.id]))}</span></span>${ICON.next}</button></li>`).join('')}</ul>
-        <p class="small muted">Touche une ligne pour changer le mode de la pièce. Le robot décide de l'ordre.</p>` : '<p class="small muted">Choisis une ou plusieurs pièces : chacune garde son propre mode.</p>'}`;
+        <p class="small muted">Touche une ligne pour changer le mode de la pièce. ${ordrePieces(carte).length ? 'Le robot suit l\'ordre choisi dans Réglages.' : 'Le robot décide de l\'ordre, sauf si tu le fixes dans Réglages.'}</p>` : '<p class="small muted">Choisis une ou plusieurs pièces : chacune garde son propre mode.</p>'}`;
   } else {
     n = quoi === 'tout' ? 1 : zones.length;
     if (quoi === 'zones') {
@@ -10348,7 +10371,7 @@ function blocEntretien() {
   const b = (nom, texte) => `<button class="btn" data-act="robot-commande" data-nom="${nom}" ${occupe || e.tache ? 'disabled' : ''}>${texte}</button>`;
   const usure = cx.details?.usure || [];
   return `<section class="card rb-bloc"><h3 class="rb-titre">La base</h3>
-      <div class="rb-boutons rb-deux">${b('vider', 'Vider le bac')}${e.lavage ? b('laverPause', 'Arrêter le lavage') : e.code === 21 ? b('laverReprise', 'Reprendre le lavage') : b('laver', 'Laver les serpillières')}${e.sechage ? b('secherStop', 'Arrêter le séchage') : b('secher', 'Sécher les serpillières')}<button class="btn" data-act="robot-commande" data-nom="localiser" ${occupe ? 'disabled' : ''}>Faire sonner</button></div></section>
+      <div class="rb-boutons rb-deux">${b('vider', 'Vider le bac')}${e.lavage ? b('laverPause', 'Arrêter le lavage') : e.code === 21 ? b('laverReprise', 'Reprendre le lavage') : b('laver', 'Laver les serpillières')}${e.sechage ? b('secherStop', 'Arrêter le séchage') : b('secher', 'Sécher les serpillières')}<button class="btn" data-act="robot-commande" data-nom="localiser" ${occupe ? 'disabled' : ''}>Faire sonner</button><button class="btn" data-act="robot-manuel" ${occupe || e.tache ? 'disabled' : ''}>Piloter à la main</button></div></section>
     <section class="card rb-bloc"><h3 class="rb-titre">Usure des pièces</h3>
       ${usure.length ? `<ul class="rb-liste">${usure.map((u) => `<li class="rb-usure"><div class="row"><span class="grow"><b>${esc(u.nom)}</b></span><span class="small ${u.pct <= 10 ? 'rb-alerte' : 'muted'}">${u.pct} %${u.heures ? ` · ${u.heures} h restantes` : ''}</span></div><div class="rb-progres"><i class="${u.pct <= 10 ? 'bas' : ''}" style="width:${Math.min(100, u.pct)}%"></i></div>
         <button class="btn small" data-act="robot-usure" data-cle="${u.cle}" data-nom="${esc(u.nom)}">${u.cle === 'capteurs' ? 'Je les ai essuyés' : 'Je l\'ai remplacé'}</button></li>`).join('')}</ul>` : '<p class="small muted">Lecture en cours…</p>'}</section>
@@ -10368,8 +10391,8 @@ function blocReglages() {
       <div class="row"><label class="field grow"><span>De</span><input class="input" type="time" name="debut" value="${esc(d.calme.debut)}" required></label><label class="field grow"><span>À</span><input class="input" type="time" name="fin" value="${esc(d.calme.fin)}" required></label></div>
       <button class="btn block">Enregistrer les heures</button></form></section>` : ''}
     <section class="card rb-bloc"><h3 class="rb-titre">Carte</h3>
-      <div class="rb-boutons rb-deux"><button class="btn" data-act="robot-interdits" ${carte ? '' : 'disabled'}>Zones interdites et murs</button><button class="btn" data-act="robot-noms" ${carte ? '' : 'disabled'}>Noms des pièces</button><button class="btn" data-act="robot-etages">Changer d'étage</button></div>
-      <p class="small muted">Refaire la carte, couper ou réunir des pièces : dans l'application Dreamehome.</p></section>
+      <div class="rb-boutons rb-deux"><button class="btn" data-act="robot-interdits" ${carte ? '' : 'disabled'}>Zones interdites et murs</button><button class="btn" data-act="robot-noms" ${carte ? '' : 'disabled'}>Noms des pièces</button><button class="btn" data-act="robot-ordre" ${carte ? '' : 'disabled'}>Ordre des pièces</button><button class="btn" data-act="robot-decoupe" data-v="coupe" ${carte ? '' : 'disabled'}>Couper une pièce</button><button class="btn" data-act="robot-decoupe" data-v="reunion" ${carte ? '' : 'disabled'}>Réunir deux pièces</button><button class="btn" data-act="robot-etages">Étages et cartes</button><button class="btn" data-act="robot-cartographier" ${occupe || cx.etat?.tache ? 'disabled' : ''}>Refaire la carte</button></div>
+      <p class="small muted">La caméra en direct reste dans l'application Dreamehome.</p></section>
     <section class="card rb-bloc"><h3 class="rb-titre">Compte</h3>
       <p class="small">${esc(cx.nom)} · ${esc(cx.modele)}${cx.version ? ` · version ${esc(cx.version)}` : ''}</p>
       ${cx.appareils?.length > 1 ? `<div class="chips rb-puces">${cx.appareils.map((a) => `<button class="chip" data-act="robot-choisir" data-did="${esc(a.did)}" aria-pressed="${a.nom === cx.nom && a.modele === cx.modele}">${esc(a.nom)}</button>`).join('')}</div>` : ''}
@@ -10438,9 +10461,60 @@ function feuilleInterdits() {
   const el = openSheet(`${sheetHead('Zones interdites et murs')}<div class="stack" data-rb-edition></div>`, { full: true, onClose: () => { edition = null; setTimeout(redessiner, 0); } });
   dessinerEdition(el);
 }
+// Couper une pièce en deux, ou en réunir deux.
+function feuilleDecoupe(outil) {
+  edition = { murs: carte.murs, interdits: [], sansSerpillere: [], outil, pieces: [], coupe: null };
+  dessinerEdition(openSheet(`${sheetHead(outil === 'coupe' ? 'Couper une pièce' : 'Réunir deux pièces')}<div class="stack" data-rb-edition></div>`, { full: true, onClose: () => { edition = null; setTimeout(redessiner, 0); } }));
+}
+function dessinerDecoupe(c) {
+  const coupe = edition.outil === 'coupe', n = edition.pieces.length;
+  const pret = coupe ? n === 1 && edition.coupe : n === 2;
+  c.innerHTML = `<div class="chips rb-puces" role="group" aria-label="Pièces">${carte.pieces.map((p) => `<button type="button" class="chip" data-act="robot-decoupe-piece" data-id="${p.id}" aria-pressed="${edition.pieces.includes(p.id)}">${esc(p.nom)}</button>`).join('')}</div>
+    <div class="rb-edition">${dessinCarte(coupe && n ? 'coupe' : null)}</div>
+    <p class="small muted">${coupe ? (n ? 'Trace un trait en travers de la pièce, d\'un mur à l\'autre.' : 'Choisis d\'abord la pièce à couper.') : 'Choisis deux pièces qui se touchent.'} Les programmes qui utilisent ${coupe ? 'cette pièce' : 'ces pièces'} seront mis en pause.</p>
+    <button class="btn primary block" data-act="robot-decoupe-ok" ${pret && !occupe ? '' : 'disabled'}>${coupe ? 'Couper la pièce' : 'Réunir les deux pièces'}</button>`;
+}
+function dessinerOrdre() {
+  const c = $('[data-rb-ordre]');
+  if (!c || !ordre) return;
+  const nom = (id) => carte.pieces.find((p) => p.id === id)?.nom || '';
+  const b = (id, i, sens, texte, off) => `<button class="btn small" data-act="robot-ordre-bouger" data-i="${i}" data-v="${sens}" aria-label="${texte} ${esc(nom(id))}" ${off ? 'disabled' : ''}>${sens < 0 ? '↑' : '↓'}</button>`;
+  c.innerHTML = `<p class="small muted">Le robot suit cet ordre, en sautant les pièces non choisies.</p>
+    <ol class="rb-liste">${ordre.map((id, i) => `<li class="row"><span class="grow"><b>${i + 1}.</b> ${esc(nom(id))}</span>${b(id, i, -1, 'Monter', !i)}${b(id, i, 1, 'Descendre', i === ordre.length - 1)}</li>`).join('')}</ol>
+    <button class="btn primary block" data-act="robot-ordre-ok">Enregistrer l'ordre</button>
+    ${carte.ordre2 || !ordrePieces(carte).length ? '' : '<button class="btn block" data-act="robot-ordre-auto">Laisser le robot décider</button>'}`;
+}
+
+// Pilotage manuel : un envoi à la fois tant que le doigt reste posé, puis un arrêt. Sans nouvel ordre, le robot s'arrête de lui-même.
+function envoyerManuel() { if (manuel && !manuel.envoi) manuel.fin = boucleManuel(manuel); }
+async function boucleManuel(m) {
+  m.envoi = true;
+  try {
+    while (manuel === m && m.sens) await Promise.all([appeler('manuel', { sens: m.sens }), new Promise((r) => setTimeout(r, 400))]);
+    await appeler('manuel', { sens: 'stop' });
+  } catch (e) { m.sens = null; toast(e.message); }
+  m.envoi = false;
+  if (manuel === m && m.sens) envoyerManuel();
+}
+async function feuilleManuel() {
+  if (occupe) return;
+  occupe = 'manuel'; render();
+  try { await appeler('manuel', { sens: 'debut' }); } catch (e) { toast(e.message); return; } finally { occupe = ''; render(); }
+  const m = manuel = { sens: null, envoi: false };
+  const b = (sens, signe, texte) => `<button type="button" class="btn rb-m-${sens}" data-rb-sens="${sens}" aria-label="${texte}">${signe}</button>`;
+  openSheet(`${sheetHead('Piloter à la main')}<div class="stack"><p class="small muted">Garde le doigt posé pour avancer ou tourner. La commande passe par internet : le robot réagit avec un léger retard. Reste près de lui.</p>
+    <div class="rb-manette">${b('avant', '↑', 'Avancer')}${b('gauche', '↺', 'Tourner à gauche')}${b('droite', '↻', 'Tourner à droite')}${b('arriere', '↓', 'Reculer')}</div>
+    <button class="btn block" data-act="robot-manuel-base">Terminer et rentrer à la base</button></div>`, { onClose: () => {
+    m.sens = null; manuel = null;
+    // « Arrêter » quitte le mode manuel. On attend la fin du dernier envoi : arrivé après, il le rouvrirait.
+    Promise.resolve(m.fin).then(() => appeler('commande', { nom: m.base ? 'base' : 'arreter' })).catch((e) => toast(e.message)).finally(() => setTimeout(() => lire(true), 2500));
+  } });
+}
+
 function dessinerEdition(el = topSheet()) {
   const c = el && $('[data-rb-edition]', el);
   if (!c || !edition) return;
+  if (edition.pieces) { dessinerDecoupe(c); return; }
   const l = OUTILS.flatMap(([k, t]) => edition[k].map((z, i) => ({ k, i, t })));
   c.innerHTML = `${puces('robot-outil', OUTILS, edition.outil)}<div class="rb-edition">${dessinCarte(edition.outil)}</div>
     <p class="small muted">${edition.outil === 'murs' ? 'Trace un trait que le robot ne franchira pas.' : 'Trace un rectangle sur la carte.'}</p>
@@ -10457,6 +10531,18 @@ function pointCarte(svg, e) {
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('pointerdown', (e) => {
+    const m = manuel && e.target.closest?.('[data-rb-sens]');
+    if (!m || !e.isPrimary) return;
+    e.preventDefault();
+    manuel.sens = m.dataset.rbSens; envoyerManuel();
+  });
+  const lacher = () => { if (manuel) manuel.sens = null; };
+  for (const t of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(t, lacher);
+  document.addEventListener('visibilitychange', lacher);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-rb-sens]')) e.preventDefault(); });
+  // Au clavier : une pression, un petit déplacement.
+  document.addEventListener('click', (e) => { const m = manuel && !e.detail && e.target.closest?.('[data-rb-sens]'); if (m) { manuel.sens = m.dataset.rbSens; envoyerManuel(); setTimeout(lacher, 0); } });
+  document.addEventListener('pointerdown', (e) => {
     const svg = e.target.closest?.('[data-rb-dessin]');
     if (!svg || !carte || !e.isPrimary || (e.pointerType === 'mouse' && e.button)) return;
     const p = pointCarte(svg, e);
@@ -10470,15 +10556,15 @@ if (typeof document !== 'undefined') {
     trait.a = pointCarte(trait.svg, e) || trait.a;
     const g = geometrie(carte);
     const c = $('[data-rb-trait]', trait.svg);
-    if (c) c.innerHTML = trait.outil === 'murs' ? ligne(g, [...trait.de, ...trait.a], 'rb-mur') : rect(g, [...trait.de, ...trait.a], trait.outil === 'zones' ? 'rb-zone' : trait.outil === 'interdits' ? 'rb-interdit' : 'rb-sec');
+    if (c) c.innerHTML = ['murs', 'coupe'].includes(trait.outil) ? ligne(g, [...trait.de, ...trait.a], trait.outil === 'murs' ? 'rb-mur' : 'rb-coupe') : rect(g, [...trait.de, ...trait.a], trait.outil === 'zones' ? 'rb-zone' : trait.outil === 'interdits' ? 'rb-interdit' : 'rb-sec');
   });
   const finir = (annule) => (e) => {
     if (!trait || e.pointerId !== trait.id) return;
     const { outil, de, a } = trait;
     trait = null;
     if (!annule) {
-      if (outil === 'murs') {
-        if (Math.hypot(a[0] - de[0], a[1] - de[1]) >= 200) edition.murs.push([...de, ...a]); else toast('Trait trop court');
+      if (outil === 'murs' || outil === 'coupe') {
+        if (Math.hypot(a[0] - de[0], a[1] - de[1]) < 200) toast('Trait trop court'); else if (outil === 'coupe') edition.coupe = [...de, ...a]; else edition.murs.push([...de, ...a]);
       } else {
         const z = [Math.min(de[0], a[0]), Math.min(de[1], a[1]), Math.max(de[0], a[0]), Math.max(de[1], a[1])];
         const petite = z[2] - z[0] < 300 || z[3] - z[1] < 300;
@@ -10538,7 +10624,7 @@ Modules.register({
     'robot-piece-partout': (b) => { const r = choix[b.dataset.id]; choix = Object.fromEntries(Object.keys(choix).map((id) => [id, { ...r }])); closeSheet(); toast('Même mode dans toutes les pièces choisies'); },
     'robot-general': (b) => { const k = b.dataset.k; general = { ...general, [k]: k === 'mode' ? b.dataset.v : Number(b.dataset.v) }; render(); },
     'robot-zone-retirer': (b) => { zones = zones.filter((_, i) => i !== Number(b.dataset.i)); render(); },
-    'robot-lancer': () => executer('lancer', { action: 'lancer', nettoyage: demandeActuelle(quoi, choix, zones, general) }, 'Le robot démarre'),
+    'robot-lancer': () => executer('lancer', { action: 'lancer', nettoyage: demande() }, 'Le robot démarre'),
     'robot-commande': async (b) => {
       const { nom, arg } = b.dataset;
       if (nom === 'arreter' && !(await confirmSheet('Arrêter ce nettoyage ? Il ne pourra pas être repris.', 'Arrêter'))) return;
@@ -10553,10 +10639,10 @@ Modules.register({
       const p = programmes.find((x) => x.id === b.dataset.id), n = p.nettoyage;
       quoi = n.type; progCharge = p.id; vue = 'nettoyer';
       if (n.type === 'pieces') choix = Object.fromEntries(n.pieces.filter((x) => !carte || carte.pieces.some((y) => y.id === x.id)).map(({ id, ...r }) => [id, r]));
-      else { const { type: _t, zones: z, ...r } = n; general = { ...general, ...r }; zones = z ? z.map((x) => [...x]) : zones; }
+      else { const { type: _t, zones: z, carte: _c, ...r } = n; general = { ...general, ...r }; zones = z ? z.map((x) => [...x]) : zones; }
       closeSheet(); render();
     },
-    'robot-prog-contenu': async () => { const p = programmes.find((x) => x.id === progCharge); try { await garderProgramme({ ...p, nettoyage: demandeActuelle(quoi, choix, zones, general) }); progCharge = null; vue = 'programmes'; render(); toast('Programme mis à jour'); } catch (e) { fail(e); } },
+    'robot-prog-contenu': async () => { const p = programmes.find((x) => x.id === progCharge); try { await garderProgramme({ ...p, nettoyage: demande() }); progCharge = null; vue = 'programmes'; render(); toast('Programme mis à jour'); } catch (e) { fail(e); } },
     'robot-prog-lacher': () => { progCharge = null; render(); },
     'robot-prog-suppr': async (b) => {
       if (!(await confirmSheet('Supprimer ce programme ?', 'Supprimer'))) return;
@@ -10571,13 +10657,53 @@ Modules.register({
       b.disabled = true; b.textContent = 'Envoi au robot…';
       if (await executer('interdits', { action: 'interdits', murs, interdits, sansSerpillere }, 'Zones enregistrées')) closeSheet(); else dessinerEdition();
     },
+    'robot-ordre': () => {
+      const o = ordrePieces(carte);
+      ordre = [...o, ...carte.pieces.map((p) => p.id).filter((id) => !o.includes(id))];
+      openSheet(`${sheetHead('Ordre des pièces')}<div class="stack" data-rb-ordre></div>`, { onClose: () => { ordre = null; } });
+      dessinerOrdre();
+    },
+    'robot-ordre-bouger': (b) => { const i = Number(b.dataset.i), j = i + Number(b.dataset.v); [ordre[i], ordre[j]] = [ordre[j], ordre[i]]; dessinerOrdre(); },
+    'robot-ordre-ok': () => { const ids = ordre; closeSheet(); executer('ordre', { action: 'ordre', ids }, 'Ordre enregistré'); },
+    'robot-ordre-auto': () => { closeSheet(); executer('ordre', { action: 'ordre', ids: [] }, 'Le robot décide de l\'ordre'); },
+    'robot-decoupe': (b) => feuilleDecoupe(b.dataset.v),
+    'robot-decoupe-piece': (b) => {
+      const id = Number(b.dataset.id), l = edition.pieces;
+      edition.pieces = l.includes(id) ? l.filter((x) => x !== id) : edition.outil === 'coupe' ? [id] : [...l, id].slice(-2);
+      edition.coupe = null; dessinerEdition();
+    },
+    'robot-decoupe-ok': async (b) => {
+      const { outil, pieces, coupe } = edition;
+      b.disabled = true; b.textContent = 'Envoi au robot…';
+      choix = {};
+      const ok = await executer(outil, outil === 'coupe' ? { action: 'couper', id: pieces[0], trait: coupe } : { action: 'reunir', ids: pieces }, outil === 'coupe' ? 'Pièce coupée en deux' : 'Pièces réunies');
+      if (ok) closeSheet(); else dessinerEdition();
+    },
+    'robot-cartographier': async () => {
+      if (!(await confirmSheet('Refaire la carte ? Le robot parcourt tout le logement sans nettoyer. Ouvre les portes et laisse-le partir de sa base. À la fin, tu choisiras de garder la nouvelle carte ou l\'ancienne.', 'Refaire la carte', false))) return;
+      executer('cartographier', { action: 'cartographier' }, 'Le robot part faire sa carte');
+    },
+    'robot-carte-nouvelle': async (b) => {
+      const garder = b.dataset.v === '1';
+      if (!(await confirmSheet(garder ? 'Garder la nouvelle carte ? L\'ancienne sera remplacée, avec ses noms de pièces et ses zones interdites.' : 'Jeter la nouvelle carte et revenir à l\'ancienne ?', garder ? 'Garder la nouvelle' : 'Revenir à l\'ancienne'))) return;
+      choix = {}; zones = [];
+      executer('carteNouvelle', { action: 'carteNouvelle', garder }, garder ? 'Nouvelle carte gardée' : 'Ancienne carte conservée');
+    },
+    'robot-manuel': feuilleManuel,
+    'robot-manuel-base': () => { if (manuel) manuel.base = true; closeSheet(); },
+    'robot-carte-suppr': async (b) => {
+      closeSheet();
+      if (!(await confirmSheet(`Supprimer définitivement la carte « ${b.dataset.nom} » du robot ? Ses pièces, ses noms et ses zones interdites seront perdus, dans Dreamehome aussi.`, 'Supprimer la carte'))) return;
+      executer('supprimerCarte', { action: 'supprimerCarte', id: Number(b.dataset.id) }, 'Carte supprimée');
+    },
     'robot-noms': () => openSheet(`${sheetHead('Noms des pièces')}<ul class="rb-liste">${carte.pieces.map((p) => `<li><form class="row" data-form="robot-nom" data-id="${p.id}"><input class="input grow" name="nom" maxlength="20" required value="${esc(p.nom)}" aria-label="Nom de ${esc(p.nom)}"><button class="btn small">Enregistrer</button></form></li>`).join('')}</ul>`),
     'robot-etages': async () => {
       try {
         toast('Lecture des cartes…');
         const { etages } = await appeler('etages');
-        if (etages.length < 2) { toast('Le robot n\'a qu\'une seule carte.'); return; }
-        openSheet(`${sheetHead('Changer d\'étage')}<div class="stack">${etages.map((e, i) => `<button class="btn block ${e.courante ? 'primary' : ''}" data-act="robot-etage" data-id="${e.id}" ${e.courante ? 'disabled' : ''}>${esc(e.nom || `Carte ${i + 1}`)} · ${e.pieces} pièces</button>`).join('')}</div>`);
+        if (!etages.length) { toast('Le robot n\'a pas de carte enregistrée.'); return; }
+        const nom = (e, i) => esc(e.nom || `Carte ${i + 1}`);
+        openSheet(`${sheetHead('Étages et cartes')}<ul class="rb-liste">${etages.map((e, i) => `<li class="row"><span class="grow"><b>${nom(e, i)}</b><br><span class="small muted">${e.pieces} pièces${e.courante ? ' · utilisée' : ''}</span></span>${e.courante ? '' : `<button class="btn small" data-act="robot-etage" data-id="${e.id}">Utiliser</button>`}${e.courante && etages.length > 1 ? '' : `<button class="btn small" data-act="robot-carte-suppr" data-id="${e.id}" data-nom="${nom(e, i)}">Supprimer</button>`}</li>`).join('')}</ul>`);
       } catch (e) { toast(e.message); }
     },
     'robot-etage': async (b) => { closeSheet(); choix = {}; zones = []; await executer('etage', { action: 'etage', id: Number(b.dataset.id) }, 'Étage changé'); },
@@ -10587,7 +10713,7 @@ Modules.register({
       try { await appeler('delier'); cx = null; carte = null; choix = {}; zones = []; historique = null; enregistrer(); render(); toast('Robot délié'); } catch (e) { fail(e); }
     },
   },
-  expose: { carteAccueil, resumeReglage, resumeNettoyage, resumeHoraire, reglageRobot, geometrie, developper, pieceEn, demandeActuelle },
+  expose: { carteAccueil, resumeReglage, resumeNettoyage, resumeHoraire, reglageRobot, geometrie, developper, pieceEn, demandeActuelle, ordrePieces },
 });
 
 if (typeof document !== 'undefined') {
@@ -10616,7 +10742,7 @@ if (typeof document !== 'undefined') {
     if (quel === 'robot-programme') {
       const p = programmes.find((x) => x.id === f.dataset.id);
       const jours = [...f.querySelectorAll('[name=jour]:checked')].map((x) => Number(x.value));
-      const ligne1 = { ...(p || { nettoyage: demandeActuelle(quoi, choix, zones, general) }), nom: f.nom.value.trim(), jours, heure: jours.length ? f.heure.value || '09:00' : null, actif: jours.length > 0 && (p?.heure ? p.actif : true) };
+      const ligne1 = { ...(p || { nettoyage: demande() }), nom: f.nom.value.trim(), jours, heure: jours.length ? f.heure.value || '09:00' : null, actif: jours.length > 0 && (p?.heure ? p.actif : true) };
       try { await garderProgramme(ligne1); closeSheet(); vue = 'programmes'; render(); toast('Programme enregistré'); } catch (x) { fail(x); }
     }
   });

@@ -237,6 +237,7 @@ export function decoderCarte(texte, cle, rotation = 0) {
     robot: j.nr ? null : p(5, j.robot), base: j.nc ? null : p(11, j.charger),
     trace: lireTrace(j.tr), actives: (Array.isArray(j.sa) ? j.sa : []).map((s) => (Array.isArray(s) ? s[0] : s)),
     zones: (j.da2?.areas || []).map((a) => a.slice(0, 4)), minutes: Number(j.ct) || null, m2: Number(j.cs) || null,
+    nouvelle: [5, 6].includes(Number(j.suw)) && j.fsm == null, // carte refaite, que le robot demande de garder ou de jeter
   };
   const cleanset = enObjet(j.cleanset);
   if (j.rism) {
@@ -270,7 +271,7 @@ export function decoderCarte(texte, cle, rotation = 0) {
   });
   const vw = enObjet(j.vw) || {};
   const quatre = (t) => (Array.isArray(t) ? t : []).filter((a) => Array.isArray(a) && a.length >= 4).map((a) => a.slice(0, 5));
-  return { id: i16(0), l, h, x0, y0, pas, rotation: Number(j.mra) || rotation, px, pieces, murs: quatre(vw.line), interdits: quatre(vw.rect), sansSerpillere: quatre(vw.mop), reglages: cleanset, ...vif };
+  return { id: i16(0), l, h, x0, y0, pas, rotation: Number(j.mra) || rotation, px, pieces, murs: quatre(vw.line), interdits: quatre(vw.rect), sansSerpillere: quatre(vw.mop), reglages: cleanset, ordre2: Array.isArray(j.cleanareaorder) ? Object.assign({}, ...j.cleanareaorder) : null, ...vif };
 }
 const enObjet = (v) => { if (typeof v !== 'string') return v && typeof v === 'object' ? v : null; try { return JSON.parse(v); } catch { return null; } };
 function nomPiece(id, inf) {
@@ -291,7 +292,7 @@ export function lireTrace(tr) {
 
 // --- État ------------------------------------------------------------------------
 export const CLES_ETAT = ['2.1', '2.2', '3.1', '3.2', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.17', '4.23', '4.25', '4.26', '4.41', '4.63', '4.64', '27.1', '27.2', '27.3', '27.4', '28.1'];
-export const CLES_REGLAGES = ['4.11', '4.12', '4.27', '4.36', '4.40', '4.46', '4.50', '5.1', '5.2', '5.3', '5.4', '7.1', '8.2', '9.1', '9.2', '10.1', '10.2', '11.1', '11.2', '15.1', '16.1', '16.2', '18.1', '18.2', '20.1'];
+export const CLES_REGLAGES = ['4.11', '4.12', '4.27', '4.36', '4.40', '4.46', '4.50', '5.1', '5.2', '5.3', '5.4', '7.1', '8.2', '4.23', '9.1', '9.2', '10.1', '10.2', '11.1', '11.2', '15.1', '16.1', '16.2', '18.1', '18.2', '20.1'];
 
 const ETATS = {
   1: ['Aspire', 'nettoie'], 2: ['En attente', 'repos'], 3: ['En pause', 'pause'], 4: ['Arrêté sur une erreur', 'erreur'], 5: ['Rentre à la base', 'retour'], 6: ['En charge', 'base'],
@@ -376,6 +377,9 @@ export const REGLAGES = {
   reprise: { nom: 'Reprendre après une recharge', p: '4.11', oui: true },
   vidage: { nom: 'Vider le bac tout seul', p: '15.1', oui: true },
   niveauLavage: { nom: 'Lavage des serpillières', p: '4.46', choix: { 0: 'Économe en eau', 1: 'Normal', 2: 'Profond' } },
+  // Règle et valeur en un seul choix : 1xx tous les xx m², 2xx toutes les xx min, 300 à chaque pièce (4.50 BackWashType + octet 1 de 4.23).
+  // Au-delà de 20, le robot n'accepte que les serpillières peu mouillées : on s'arrête à 20.
+  frequenceLavage: { nom: 'Rincer les serpillières', sw: 'BackWashType', choix: { 110: 'Tous les 10 m²', 115: 'Tous les 15 m²', 120: 'Tous les 20 m²', 210: 'Toutes les 10 min', 215: 'Toutes les 15 min', 220: 'Toutes les 20 min', 300: 'Après chaque pièce' } },
   eauChaude: { nom: 'Laver les serpillières à l\'eau chaude', sw: 'HotWash', oui: true },
   sechageAuto: { nom: 'Sécher les serpillières après le ménage', sw: 'AutoDry', oui: true },
   sechageDuree: { nom: 'Durée du séchage', p: '4.40', choix: { 2: '2 h', 3: '3 h', 4: '4 h' } },
@@ -387,7 +391,8 @@ export function lireReglages(p) {
   const sw = commutateurs(p['4.50']);
   const l = [];
   for (const [cle, r] of Object.entries(REGLAGES)) {
-    const v = r.sw ? sw[r.sw] : p[r.p];
+    let v = r.sw ? sw[r.sw] : p[r.p];
+    if (cle === 'frequenceLavage' && v != null) { if (p['4.23'] == null) continue; v = Number(v) === 3 ? 300 : Number(v) * 100 + ((Number(p['4.23']) >> 8) & 0xff); }
     if (v == null || Number(v) < 0) continue;
     const { p: _p, sw: _sw, ...reste } = r;
     l.push({ cle, ...reste, valeur: Number(v) });
@@ -402,6 +407,10 @@ export function ecritureReglage(cle, valeur, p) {
   const v = Number(valeur);
   if (!r || !Number.isInteger(v)) throw new ErreurRobot('Réglage inconnu.');
   if (r.oui ? ![0, 1].includes(v) : r.choix ? !(v in r.choix) : v < r.min || v > r.max) throw new ErreurRobot('Valeur de réglage invalide.');
+  if (cle === 'frequenceLavage') {
+    if (p['4.23'] == null) throw new ErreurRobot('Le mode actuel du robot est illisible : réessaie.', 'reseau');
+    return { '4.50': JSON.stringify({ k: r.sw, v: Math.floor(v / 100) }), '4.23': (Number(p['4.23']) & ~0xff00) | ((v % 100) << 8) };
+  }
   if (r.sw) return { '4.50': JSON.stringify({ k: r.sw, v }) };
   return { [r.p]: typeof p[r.p] === 'boolean' ? !!v : v };
 }
@@ -447,7 +456,12 @@ const MODE_PIECE = { aspirer: 0, laver: 1, les_deux: 2 }; // par pièce, le coda
 const entre = (v, a, b, def) => { const n = Number(v); return Number.isInteger(n) && n >= a && n <= b ? n : def; };
 const manieres = (r) => ({ mode: r.mode, aspiration: entre(r.aspiration, 0, 3, 1), eau: entre(r.eau, 1, 3, 2), passages: entre(r.passages, 1, 3, 1), trajet: entre(r.trajet, 1, 3, 1) });
 
+// « carte » (facultatif) : numéro de la carte pour laquelle la demande a été faite ; sur une autre carte, les numéros de pièces ne veulent plus rien dire.
 export function validerNettoyage(n) {
+  const r = nettoyageValide(n);
+  return r.type !== 'tout' && Number.isInteger(n.carte) ? { ...r, carte: n.carte } : r;
+}
+function nettoyageValide(n) {
   const mode = (m, auto) => { if (!MODES.includes(m) && !(auto && m === 'auto')) throw new ErreurRobot('Mode de nettoyage inconnu.'); };
   if (n?.type === 'pieces') {
     const vues = new Set();
@@ -522,10 +536,13 @@ export async function lancer(nuage, robot, demande, { carteConnue = null } = {})
   };
   const genie = async (v) => { if (sw.SmartHost != null && Number(sw.SmartHost) !== v) await regler(() => nuage.ecrire(robot, { '4.50': JSON.stringify({ k: 'SmartHost', v }) }), 'le mode'); };
 
-  let depart;
-  if (n.type === 'pieces') {
-    const carte = await nuage.carte(robot) || carteConnue;
+  let depart, carte = null;
+  if (n.type === 'pieces' || n.carte != null) {
+    carte = await nuage.carte(robot) || carteConnue;
     if (!carte?.pieces?.length) throw new ErreurRobot('La carte du robot est illisible pour le moment : rien n\'a été lancé.', 'reseau');
+    if (n.carte != null && carte.id !== n.carte) throw new ErreurRobot('Ce nettoyage a été préparé sur une autre carte : refais la sélection.');
+  }
+  if (n.type === 'pieces') {
     const lignes = reglagesPieces(carte, n.pieces, { humidite, trajet: sw.CleanRoute != null });
     await genie(0);
     if (Number(p['4.26']) !== 1) await regler(() => nuage.ecrire(robot, { '4.26': 1 }), 'le réglage par pièce');
@@ -593,6 +610,82 @@ export function ecritureNom(carte, id, nom) {
     else if (p.type) nsr[p.id] = { type: p.type, index: p.index, ...uid };
   }
   return { nsr, mapid: carte.id };
+}
+
+// --- Carte : refaire, couper, réunir, supprimer, ordre des pièces ------------------
+const PLACE_CARTE = 4096; // garde-fou du parcours d'une ligne sur la grille
+const pieceDe = (carte, id) => { const p = carte.pieces.find((x) => x.id === Number(id)); if (!p) throw new ErreurRobot('Pièce introuvable sur la carte.'); return p; };
+// Le robot veut une coupe de mur à mur : le trait du doigt est prolongé, ou raccourci, jusqu'aux bords de la pièce.
+export function ligneDeCoupe(carte, id, trait) {
+  pieceDe(carte, id);
+  const c = (Array.isArray(trait) ? trait : []).slice(0, 4).map(Number);
+  const d = Math.hypot(c[2] - c[0], c[3] - c[1]);
+  if (c.length !== 4 || !(d >= 200)) throw new ErreurRobot('Trace un trait plus long en travers de la pièce.');
+  const cases = [];
+  for (let i = 0; i < carte.px.length; i += 2) for (let k = 0; k < carte.px[i + 1]; k++) cases.push(carte.px[i]);
+  const dedans = (x, y) => { const i = Math.floor((x - carte.x0) / carte.pas), j = Math.floor((y - carte.y0) / carte.pas); return i >= 0 && j >= 0 && i < carte.l && j < carte.h && cases[j * carte.l + i] === Number(id); };
+  const ux = (c[2] - c[0]) / d, uy = (c[3] - c[1]) / d, pas = carte.pas / 2;
+  const point = (t) => [c[0] + ux * t, c[1] + uy * t];
+  // Milieu de la partie du trait qui est dans la pièce, puis marche vers chaque mur.
+  let depart = null;
+  for (let t = 0; t <= d && depart == null; t += pas) if (dedans(...point(d / 2 + t / 2))) depart = d / 2 + t / 2; else if (dedans(...point(d / 2 - t / 2))) depart = d / 2 - t / 2;
+  if (depart == null) throw new ErreurRobot('Le trait ne traverse pas la pièce choisie.');
+  const bord = (sens) => { let t = depart; for (let n = 0; n < PLACE_CARTE && dedans(...point(t)); n++) t += sens * pas; return point(t).map(Math.round); };
+  return [...bord(-1), ...bord(1)];
+}
+// Demande de l'appli → données à envoyer au robot. Les codes de refus viennent de Valetudo (robots Dreame).
+export function modificationCarte(action, corps, carte) {
+  if (carte.nouvelle && action !== 'carteNouvelle') throw new ErreurRobot('Le robot attend une réponse sur sa nouvelle carte : garde-la ou jette-la d\'abord.');
+  if (action === 'couper') {
+    const p = pieceDe(carte, corps.id);
+    if (carte.pieces.length >= 29) throw new ErreurRobot('La carte a déjà le nombre maximal de pièces.');
+    return { donnees: { dsrid: [...ligneDeCoupe(carte, p.id, corps.trait), p.id], mapid: carte.id }, touchees: [p.id], refus: { 5: 'La coupe doit aller d\'un mur à l\'autre : retrace le trait.', 6: 'Une des deux pièces serait trop petite.' } };
+  }
+  if (action === 'reunir') {
+    const ids = [...new Set((Array.isArray(corps.ids) ? corps.ids : []).map((x) => pieceDe(carte, x).id))];
+    if (ids.length !== 2) throw new ErreurRobot('Choisis deux pièces voisines.');
+    return { donnees: { msr: ids, mapid: carte.id }, touchees: ids, refus: { 1: 'Ces deux pièces ne se touchent pas : le robot ne peut pas les réunir.' } };
+  }
+  if (action === 'ordre') {
+    const ids = [...new Set((Array.isArray(corps.ids) ? corps.ids : []).map((x) => pieceDe(carte, x).id))];
+    if (!ids.length) {
+      if (carte.ordre2) throw new ErreurRobot('Ce robot suit toujours un ordre : modifie-le au lieu de le retirer.');
+      return { donnees: { cleanOrder: [] } };
+    }
+    return { donnees: carte.ordre2 ? { cleanareaorder: ids.map((id, i) => ({ [id]: i + 1 })) } : { cleanOrder: ids } };
+  }
+  throw new ErreurRobot('Modification inconnue.');
+}
+export async function modifierCarte(nuage, robot, { donnees, refus = {} }) {
+  const out = await nuage.majCarte(robot, donnees);
+  const code = out.length === 1 ? Number(out[0].value) : 0;
+  if (code) throw new ErreurRobot(refus[code] || `Le robot a refusé cette modification (code ${code}).`);
+}
+// Première étape d'une carte refaite : le robot parcourt le logement sans nettoyer.
+export async function cartographier(nuage, robot) {
+  const p = await nuage.lire(robot, ['3.1', '4.7', '4.17', '4.25']);
+  if (enTache(p)) throw new ErreurRobot('Un nettoyage est en cours : arrête-le d\'abord.');
+  if (Number(p['4.25']) === 1) throw new ErreurRobot('Le robot lave ses serpillières : attends la fin.');
+  if (p['3.1'] != null && p['3.1'] < BATTERIE_MIN) throw new ErreurRobot(`Batterie trop faible (${p['3.1']} %) : laisse-le charger.`);
+  try { await nuage.action(robot, 4, 1, [[1, 21]]); return { confirme: true }; } catch (e) {
+    if (e.type === 'incertain') return { confirme: false };
+    throw e;
+  }
+}
+
+// --- Pilotage manuel ----------------------------------------------------------------
+// Chaque envoi fait avancer le robot un court instant : sans nouvel ordre, il s'arrête. Vitesses reprises de Valetudo.
+const MOUVEMENTS = { debut: [0, 0], stop: [0, 0], avant: [250, 0], arriere: [-250, 0], gauche: [0, 45], droite: [0, -45] };
+export async function piloter(nuage, robot, sens) {
+  if (!Object.hasOwn(MOUVEMENTS, sens)) throw new ErreurRobot('Mouvement inconnu.');
+  if (sens === 'debut') {
+    const p = await nuage.lire(robot, ['2.1', '4.7', '4.17', '4.25']);
+    if (enTache(p)) throw new ErreurRobot('Un nettoyage est en cours : arrête-le avant de piloter le robot.');
+    if (Number(p['2.1']) === 11) throw new ErreurRobot('Le robot fait sa carte : attends la fin.');
+    if (Number(p['4.25']) === 1) throw new ErreurRobot('Le robot lave ses serpillières : attends la fin.');
+  }
+  const [spdv, spdw] = MOUVEMENTS[sens];
+  await nuage.ecrire(robot, { '4.15': JSON.stringify({ spdv, spdw, audio: sens === 'debut' ? 'true' : 'false', random: Math.floor(Math.random() * 65535) }) });
 }
 
 // --- Programmes de Tribu et alertes ----------------------------------------------
