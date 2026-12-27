@@ -4198,7 +4198,7 @@ Forme.install = function install() {
 // ---------------------------------------------------------------------------
 const APP_NAME = 'Tribu';
 // À incrémenter à chaque publication, avec la même valeur dans version.json.
-const APP_VERSION = '2026-12-27.1';
+const APP_VERSION = '2026-12-27.2';
 const SUPABASE_URL = 'https://svugddkrptqpjmywhorb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN2dWdkZGtycHRxcGpteXdob3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5MjU5NDgsImV4cCI6MjEwODUwMTk0OH0.63RETgf7rbVMquGV-7ooY3qn-Qf31uVCA3ZBfqBvFcI';
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -5242,7 +5242,7 @@ function demanderMagasinSiBesoin() {
 // le plus proche du besoin, puis l'ajoute au panier (orders/add_to_cart) avec la session de l'utilisateur, lue dans les
 // cookies du site. Aucun identifiant ni jeton ne transite par Tribu. Le favori ne valide jamais de commande.
 // ---------------------------------------------------------------------------
-const EV_SITE = 'https://www.eau-vive.com/magasin-bio';
+const EV_SITE = 'https://www.eau-vive.com/';
 const EV_RAYONS_DEFAUT = ['Fruits & légumes'];
 
 // Poids et nombre à commander pour un besoin { v, base } (base 'g', 'ml' ou 'pièce', ou null si inconnu),

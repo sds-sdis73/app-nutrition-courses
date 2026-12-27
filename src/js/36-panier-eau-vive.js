@@ -9,7 +9,7 @@
 // le plus proche du besoin, puis l'ajoute au panier (orders/add_to_cart) avec la session de l'utilisateur, lue dans les
 // cookies du site. Aucun identifiant ni jeton ne transite par Tribu. Le favori ne valide jamais de commande.
 // ---------------------------------------------------------------------------
-const EV_SITE = 'https://www.eau-vive.com/magasin-bio';
+const EV_SITE = 'https://www.eau-vive.com/';
 const EV_RAYONS_DEFAUT = ['Fruits & légumes'];
 
 // Poids et nombre à commander pour un besoin { v, base } (base 'g', 'ml' ou 'pièce', ou null si inconnu),
