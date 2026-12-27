@@ -382,20 +382,13 @@ module.exports = {
       t = await texte(page);
       assert.equal(await page.$$eval('.cmc-art', (l) => l.length), 2);
     } },
-    { name: 'dimanche 18 h : la liste se vide toute seule, une seule fois', fn: async ({ page }) => {
-      // Horloge des tests : mercredi 21/10/2026 ; dernier dimanche 18 h : le 18/10. Dernier vidage le jeudi d'avant.
+    { name: 'la liste ne se vide jamais toute seule', fn: async ({ page }) => {
       mock.courses_vidages[0].vide_le = '2026-10-15T10:00:00.000Z';
+      const avant = await page.$$eval('.cmc-art', (l) => l.length);
       await page.evaluate(async () => { await Modules.get('cuisine-mc').charger(true, {}); render(); });
       await page.waitForTimeout(1200);
-      assert.equal(await page.$$eval('.cmc-art', (l) => l.length), 0);
-      assert.match(await H.toastText(page), /Nouvelle semaine/);
-      const apres = mock.courses_vidages[0].vide_le;
-      assert.ok(new Date(apres) > new Date('2026-10-18T18:00:00'), 'date du vidage mise à jour');
-      mock.mc_courses.push({ ...mock.mc_courses[0], mc_id: 'c:apres', nom: 'Pommes', recette: null });
-      await page.evaluate(async () => { await Modules.get('cuisine-mc').charger(true, {}); render(); });
-      await page.waitForTimeout(600);
-      assert.equal(mock.courses_vidages[0].vide_le, apres, 'pas de second vidage la même semaine');
-      assert.match(await texte(page), /Pommes/);
+      assert.equal(await page.$$eval('.cmc-art', (l) => l.length), avant);
+      assert.equal(mock.courses_vidages[0].vide_le, '2026-10-15T10:00:00.000Z');
     } },
     { name: 'Repas : « Envoyer vers les courses » ajoute les ingrédients de la semaine, sans double ; vider la liste les retire', fn: async ({ page }) => {
       await H.openTab(page, 'planning');

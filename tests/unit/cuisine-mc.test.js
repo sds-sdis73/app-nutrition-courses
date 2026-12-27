@@ -303,18 +303,8 @@ describe('carte de liaison', () => {
   });
 });
 
-test('vidage de la liste : chaque dimanche à 18 h, jamais au premier passage, une seule fois par semaine', () => {
-  const M = app.modules['cuisine-mc'];
-  const d = (s) => new Date(s);
-  // Dernier dimanche 18 h : le 29/11/2026 est un dimanche.
-  assert.equal(M.dernierDimanche18(d('2026-11-29T17:59:00')).getDate(), 22);
-  assert.equal(M.dernierDimanche18(d('2026-11-29T18:00:00')).getDate(), 29);
-  assert.equal(M.dernierDimanche18(d('2026-12-02T09:00:00')).getDate(), 29);
-  assert.equal(M.vidageDu(d('2026-11-29T19:00:00'), null), null, 'premier passage : rien à vider');
-  assert.ok(M.vidageDu(d('2026-11-29T19:00:00'), '2026-11-27T10:00:00'), 'dimanche 18 h franchi depuis le dernier vidage');
-  assert.equal(M.vidageDu(d('2026-11-29T17:00:00'), '2026-11-27T10:00:00'), null, 'avant 18 h : pas encore');
-  assert.equal(M.vidageDu(d('2026-11-30T08:00:00'), '2026-11-29T18:05:00'), null, 'déjà vidée ce dimanche');
-  assert.deepEqual(M.masquesRestants(['r:1', 'r:2', 'c:9'], ['r:2', 'r:3']), ['r:2']);
+test('un article sorti de Monsieur Cuisine sort de la liste masquée', () => {
+  assert.deepEqual(app.modules['cuisine-mc'].masquesRestants(['r:1', 'r:2', 'c:9'], ['r:2', 'r:3']), ['r:2']);
 });
 
 describe('planning et courses gérés dans Tribu', () => {
@@ -354,9 +344,32 @@ describe('planning et courses gérés dans Tribu', () => {
     assert.equal(M.changerPortionsEnvoi(l, 'x', 6)[0].lignes[0].quantite, '450');
     assert.deepEqual(plain(M.changerPortionsEnvoi(l, 'x', 0).map((e) => e.ref)), ['y']);
   });
-  test('le vidage du dimanche garde les repas des jours suivants', () => {
-    const dim = new Date('2026-11-29T18:00:00');
-    const e = [{ ref: 'a', date: '2026-11-28' }, { ref: 'b', date: '2026-11-30' }, { ref: 'c', envoye_le: '2026-11-25T12:00:00' }, { ref: 'd', envoye_le: '2026-11-29T12:00:00' }];
-    assert.deepEqual(plain(M.envoisGardes(e, dim).map((x) => x.ref)), ['b', 'd']);
+  test('après le drive : seul ce qui a été envoyé part ; ajouts suivants, manquants et second magasin restent', () => {
+    const l = (id, nom) => ({ id, nom, quantite: '', unite: '' });
+    const avant = [l('mc:1', 'carottes'), l('r:x', 'riz'), l('a:1', 'lessive'), l('mc:2', 'poivre')];
+    const aAcheter = avant.slice(0, 3).map((x) => M.cleArticle(x.nom));
+    const u = M.noterDrive(null, { magasin: 'Courses U', cles: aAcheter.slice(1), aAcheter, lignes: avant, quand: 'q' });
+    assert.deepEqual(plain([u.lignes, u.autres]), [['r:x', 'a:1'], ['mc:2']]);
+    const apres = [...avant, l('r:y', 'riz'), l('a:2', 'pain')];
+    const encore = [M.cleArticle('carottes'), M.cleArticle('pain')];
+    assert.deepEqual([...M.lignesCommandees(u, apres, encore)], ['r:x', 'a:1', 'mc:2'], 'le riz ajouté après, le pain et les carottes (Eau Vive) restent');
+    assert.deepEqual([...M.lignesCommandees(u, apres, encore, new Set([M.cleArticle('lessive')]))], ['r:x', 'mc:2'], 'manquant gardé');
+    assert.deepEqual([...M.lignesCommandees(u, apres, [...encore, M.cleArticle('poivre')])], ['r:x', 'a:1'], '« Le racheter » après l\'envoi : reste');
+    const deux = M.noterDrive(u, { magasin: 'L’Eau Vive', cles: aAcheter.slice(0, 1), aAcheter, lignes: avant, quand: 'q2' });
+    assert.deepEqual(plain(deux.magasins), ['Courses U', 'L’Eau Vive']);
+    assert.equal(M.lignesCommandees(deux, avant, []).size, 4);
+  });
+  test('repas à venir commandé : trace gardée sans ligne ; recette seule ou passée : disparaît', () => {
+    const e = (o) => ({ envoye_le: 'q', portions: 4, titre: o.ref, lignes: [{ nom: 'riz' }], ...o });
+    const envois = [e({ ref: 'a', date: '2026-12-29' }), e({ ref: 'b', date: '2026-12-20' }), e({ ref: 'c', date: null }), e({ ref: 'd', date: null, lignes: [{ nom: 'riz' }, { nom: 'ail' }] })];
+    const ids = new Set(envois.map((x) => M.idLigneEnvoi(x, { nom: 'riz' })));
+    const r = plain(M.retirerAchetes(envois, ids, '2026-12-27'));
+    assert.deepEqual(r.map((x) => [x.ref, x.achete, x.lignes.map((l) => l.nom)]), [['a', '2026-12-27', []], ['d', '2026-12-27', ['ail']]]);
+  });
+  test('remettre la semaine à jour après l\'envoi au drive ne change pas le repère des mêmes repas', () => {
+    const a = { ref: 'mc:1', recette: 's:1', date: '2026-12-29', titre: 'Soupe', portions: 4, lignes: [], envoye_le: 'avant' };
+    assert.equal(M.fusionnerEnvois([a], [a], 'après')[0].envoye_le, 'avant');
+    assert.equal(M.fusionnerEnvois([a], [{ ...a, portions: 6 }], 'après')[0].envoye_le, 'après');
+    assert.equal(M.fusionnerEnvois([{ ...a, achete: '2026-12-27' }], [a], 'après')[0].envoye_le, 'après');
   });
 });
