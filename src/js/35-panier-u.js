@@ -107,8 +107,9 @@ function remplirPanierCoursesU() {
 const favoriPanierU = () => `javascript:${encodeURIComponent(`(${remplirPanierCoursesU.toString()})()`)}`;
 
 // sansOuvert : rubrique « Sans produit associé » dépliée (retour après une association).
-function panierUSheet(articles, { sansOuvert = false } = {}) {
-  if (!state.settings.store_slug) { choisirMagasin({ ensuite: () => panierUSheet(articles, { sansOuvert }) }); return; }
+// envoye(magasin, articles) : appelé quand la page du drive s'ouvre avec ces articles.
+function panierUSheet(articles, { sansOuvert = false, envoye } = {}) {
+  if (!state.settings.store_slug) { choisirMagasin({ ensuite: () => panierUSheet(articles, { sansOuvert, envoye }) }); return; }
   const dessiner = () => {
     const { avec, sans } = PanierU.repartir(articles);
     const code = PanierU.code(avec);
@@ -145,10 +146,10 @@ function panierUSheet(articles, { sansOuvert = false } = {}) {
     if (!b) return;
     const x = b.dataset.x;
     if (x === 'favori') { e.preventDefault(); toast('Glissez ce bouton dans la barre des favoris'); return; }
-    if (x === 'ouvrir') { copier(PanierU.code(PanierU.repartir(articles).avec), 'Code du panier copié'); return; }
+    if (x === 'ouvrir') { const { avec } = PanierU.repartir(articles); copier(PanierU.code(avec), 'Code du panier copié'); envoye?.('Courses U', avec); return; }
     if (x === 'copier-favori') { copier(favoriPanierU(), 'Favori copié : collez-le comme adresse du signet'); return; }
-    if (x === 'magasin') { closeSheet(); choisirMagasin({ ensuite: () => panierUSheet(articles) }); return; }
-    if (x === 'lier') { closeSheet(); linkItem(b.dataset.cle, b.dataset.nom, { retour: () => panierUSheet(articles, { sansOuvert: true }) }); return; }
+    if (x === 'magasin') { closeSheet(); choisirMagasin({ ensuite: () => panierUSheet(articles, { envoye }) }); return; }
+    if (x === 'lier') { closeSheet(); linkItem(b.dataset.cle, b.dataset.nom, { retour: () => panierUSheet(articles, { sansOuvert: true, envoye }) }); return; }
     if (x === 'plus' || x === 'moins' || x === 'auto') {
       const a = articles.find((y) => y.cle === b.dataset.cle);
       PanierU.setQte(b.dataset.cle, x === 'auto' ? null : PanierU.qte(a) + (x === 'plus' ? 1 : -1));

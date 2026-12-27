@@ -21,12 +21,13 @@ let coursesMc = [];          // lignes mc_courses
 let ajouts = [];             // lignes courses_ajouts encore utiles (non cochées, ou de la semaine)
 let modifs = {};             // cle → ligne courses_modifs (surcharges et coches)
 let modifsDispo = true;      // faux tant que la migration 2026-11-16_cuisine-mc.sql n'est pas appliquée
-// Vidage de la liste (bouton « Vider la liste », et automatiquement le dimanche à 18 h) : les articles Monsieur Cuisine
-// présents à ce moment-là sont masqués (mc_ids), puisque la liaison ne peut pas les effacer dans Monsieur Cuisine ;
+// Vidage de la liste, toujours à la main (après le drive, « Terminer » ou « Vider la liste ») : les articles Monsieur Cuisine
+// retirés sont masqués (mc_ids), puisque la liaison ne peut pas les effacer dans Monsieur Cuisine ;
 // un article qui disparaît ensuite de Monsieur Cuisine sort de la liste masquée, et réapparaît s'il y est rajouté.
 let vidage = { vide_le: null, mc_ids: [], envois: [] };
 // envois : repas de la semaine envoyés vers la liste (bouton « Envoyer vers les courses »), copie de leurs ingrédients :
-// [{ ref: 'mc:<id>', titre, date, lignes: [{ nom, quantite, unite }] }] ; remis à zéro par le vidage.
+// [{ ref: 'mc:<id>', titre, date, lignes: [{ nom, quantite, unite }], achete }] ; achete : date où des ingrédients ont été
+// commandés et retirés de la liste (un repas à venir garde cette trace, pour ne pas être racheté avec « toute la semaine »).
 let envoisColonne = true;    // faux tant que la colonne envois (migration 2026-11-29_courses-envois.sql) manque
 let vidageTable = true;      // faux tant que la migration 2026-11-29_courses-vidage.sql n'est pas appliquée (repli : cet appareil)
 let vidageEnCours = false;
@@ -601,28 +602,18 @@ function ecouter() {
 // ---------------------------------------------------------------------------
 // Lignes de la liste et écritures
 // ---------------------------------------------------------------------------
+// Repère d'une ligne : ce qui est ajouté, ou changé de portions, après une commande au drive a un autre repère et reste
+// donc dans la liste quand on retire la commande.
+const idLigneEnvoi = (e, l) => `r:${e.envoye_le || ''}|${e.titre}|${e.portions ?? ''}|${l.nom}`;
 function lignesCourses() {
   const masques = new Set(vidage.mc_ids || []);
-  const lignes = coursesMc.filter((c) => !masques.has(c.mc_id)).map((c) => ({ nom: c.nom, quantite: c.quantite, unite: c.unite, categorie: c.rayon, recette: c.recette, source: 'mc' }));
-  for (const e of vidage.envois || []) for (const l of e.lignes || []) lignes.push({ nom: l.nom, quantite: l.quantite, unite: l.unite, recette: e.titre, source: 'repas' });
+  const lignes = coursesMc.filter((c) => !masques.has(c.mc_id)).map((c) => ({ nom: c.nom, quantite: c.quantite, unite: c.unite, categorie: c.rayon, recette: c.recette, source: 'mc', id: `mc:${c.mc_id}` }));
+  for (const e of vidage.envois || []) for (const l of e.lignes || []) lignes.push({ nom: l.nom, quantite: l.quantite, unite: l.unite, recette: e.titre, source: 'repas', id: idLigneEnvoi(e, l) });
   for (const x of ajouts) {
     if (x.checked && !cocheActive(modifs[cleArticle(x.name)])) continue;
-    lignes.push({ nom: x.name, quantite: x.qty || '', unite: '', source: 'ajout', ajoutId: x.id });
+    lignes.push({ nom: x.name, quantite: x.qty || '', unite: '', source: 'ajout', ajoutId: x.id, id: `a:${x.id}` });
   }
   return lignes;
-}
-// Dernier dimanche 18 h (heure du téléphone) avant « maintenant ».
-function dernierDimanche18(maintenant = new Date()) {
-  const d = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() - maintenant.getDay(), 18, 0, 0, 0);
-  if (d > maintenant) d.setDate(d.getDate() - 7);
-  return d;
-}
-// Vidage automatique dû ? (fonction pure) Jamais au tout premier passage (videLe absent : on note seulement la date),
-// sinon une fois par dimanche 18 h franchi depuis le dernier vidage.
-function vidageDu(maintenant, videLe) {
-  if (!videLe) return null;
-  const b = dernierDimanche18(maintenant);
-  return new Date(videLe) < b ? b : null;
 }
 // Articles masqués encore présents dans Monsieur Cuisine (fonction pure) : un article retiré de Monsieur Cuisine sort
 // de la liste masquée, pour réapparaître si la recette y est rajoutée plus tard.
@@ -630,9 +621,14 @@ const masquesRestants = (ids, courantes) => { const ici = new Set(courantes); re
 // Ce que la liste affiche en ce moment, repéré pour le vidage : articles Monsieur Cuisine (mc_id).
 const idsAffiches = () => coursesMc.map((c) => c.mc_id);
 
-// Recettes gardées par le vidage automatique (fonction pure) : repas des jours suivants, et ce qui a été ajouté le dimanche même
-// (la semaine suivante se prépare souvent avant 18 h).
-const envoisGardes = (envois, borne) => (envois || []).filter((e) => (e.date ? e.date > isoDate(borne) : !!e.envoye_le && isoDate(new Date(e.envoye_le)) === isoDate(borne)));
+// Lignes achetées retirées des recettes de la liste (fonction pure). Un repas encore à venir reste noté « acheté », même sans
+// ligne ; une recette sans date, ou d'un jour passé, disparaît une fois toutes ses lignes achetées.
+function retirerAchetes(envois, ids, auj) {
+  return (envois || []).map((e) => {
+    const lignes = (e.lignes || []).filter((l) => !ids.has(idLigneEnvoi(e, l)));
+    return lignes.length === (e.lignes || []).length ? e : { ...e, lignes, achete: auj };
+  }).filter((e) => (e.lignes || []).length || (e.achete && e.date && e.date >= auj));
+}
 
 // Liste commune : relue avant d'être modifiée, pour ne pas effacer ce qu'un autre téléphone vient d'y mettre.
 async function relireEnvois() {
@@ -661,11 +657,10 @@ async function enregistrerVidage(v) {
   if (!envoisColonne) store.set(`cmc:envois:${foyer()}`, v.envois || []);
   if (error) { if (absente(error)) { vidageTable = false; store.set(`cmc:vidage:${foyer()}`, v); } else throw error; }
 }
-// Après chaque chargement : liste masquée tenue à jour, date de départ notée, vidage du dimanche 18 h si besoin.
+// Après chaque chargement : liste masquée tenue à jour, date de départ notée. La liste ne se vide jamais toute seule.
 async function entretenirVidage() {
   if (!foyer() || vidageEnCours) return;
   if (!vidage.vide_le) { await enregistrerVidage({ vide_le: new Date().toISOString(), mc_ids: [], envois: vidage.envois || [] }); return; }
-  if (vidageDu(new Date(), vidage.vide_le)) { await viderListe({ auto: true }); return; }
   const restants = masquesRestants(vidage.mc_ids || [], idsAffiches());
   if (restants.length !== (vidage.mc_ids || []).length) await enregistrerVidage({ ...vidage, mc_ids: restants });
 }
@@ -697,7 +692,9 @@ const aVenir = (e, auj = isoDate(new Date())) => e.date >= auj;
 function fusionnerEnvois(actuels, nouveaux, quand) {
   const refs = new Set(nouveaux.map((e) => e.ref));
   const planifiees = new Set(nouveaux.filter((e) => e.date && e.recette).map((e) => `rec:${e.recette}`));
-  return [...(actuels || []).filter((e) => !refs.has(e.ref) && !planifiees.has(e.ref)), ...nouveaux.map((e) => ({ ...e, envoye_le: quand }))];
+  // Même recette, mêmes portions : la date d'ajout est gardée, pour rester reconnue comme déjà commandée au drive.
+  const date = (e) => (actuels || []).find((a) => !a.achete && a.envoye_le && Number(a.portions) === Number(e.portions) && (a.ref === e.ref || (e.date && e.recette && a.ref === `rec:${e.recette}`)))?.envoye_le || quand;
+  return [...(actuels || []).filter((e) => !refs.has(e.ref) && !planifiees.has(e.ref)), ...nouveaux.map((e) => ({ ...e, envoye_le: date(e) }))];
 }
 const ajouterEnvois = (nouveaux) => modifierEnvois((l) => fusionnerEnvois(l, nouveaux, new Date().toISOString()));
 const avisSansNom = (n) => (n ? ` · ${n} ingrédient${n > 1 ? 's' : ''} sans nom, à lire dans les étapes` : '');
@@ -714,7 +711,11 @@ async function ajouterRecetteAuxCourses(c, portions) {
 // Toute la semaine affichée vers la liste.
 async function envoyerSemaine(lundi) {
   const { repas: tous, sansDetail } = repasAEnvoyer(lundi);
-  const repas = tous.filter((e) => aVenir(e));
+  await relireEnvois();
+  const achetes = new Set((vidage.envois || []).filter((e) => e.achete).map((e) => e.ref));
+  const avenir = tous.filter((e) => aVenir(e));
+  const repas = avenir.filter((e) => !achetes.has(e.ref));
+  if (avenir.length && !repas.length) { toast('Ces repas sont déjà commandés'); return; }
   if (!repas.length) { toast(sansDetail.length ? 'Les ingrédients de ces recettes ne sont pas connus' : 'Aucun repas à venir cette semaine'); return; }
   await ajouterEnvois(repas);
   toast(`${repas.length} repas ajouté${repas.length > 1 ? 's' : ''} aux courses${sansDetail.length ? ` (${sansDetail.length} sans ingrédients)` : ''}${avisSansNom(repas.reduce((n, e) => n + e.sansNom, 0))}`);
@@ -788,7 +789,14 @@ async function modifierRepas(p, patch) {
   const ancienne = `mc:${p.mc_id}`;
   if (nouveau && (vidage.envois || []).some((e) => e.ref === ancienne)) {
     const e = envoiRepas(nouveau);
-    if (e) await modifierEnvois((l) => fusionnerEnvois(l.filter((x) => x.ref !== ancienne), [e], new Date().toISOString()));
+    if (e) await modifierEnvois((l) => {
+      const a = l.find((x) => x.ref === ancienne);
+      const autres = l.filter((x) => x.ref !== ancienne);
+      // Déjà commandé : on suit la date et les portions sans remettre dans la liste ce qui est acheté.
+      if (a?.achete) return [...autres, { ...changerPortionsEnvoi([a], ancienne, e.portions)[0], ref: e.ref, date: e.date }];
+      const garde = a && Number(a.portions) === Number(e.portions) ? a.envoye_le : null;
+      return fusionnerEnvois(autres, [e], garde || new Date().toISOString());
+    });
   }
   return nouveau;
 }
@@ -813,26 +821,28 @@ async function retirerRepas(p) {
 function etatEnvoi(lundi) {
   const repas = repasAEnvoyer(lundi).repas.filter((e) => aVenir(e));
   const deja = new Map((vidage.envois || []).map((e) => [e.ref, e]));
-  return { total: repas.length, envoyes: repas.filter((e) => { const d = deja.get(e.ref); return d && (d.portions == null || Number(d.portions) === e.portions); }).length };
+  return { total: repas.length, achetes: repas.filter((e) => deja.get(e.ref)?.achete).length,
+    envoyes: repas.filter((e) => { const d = deja.get(e.ref); return d && (d.achete || d.portions == null || Number(d.portions) === e.portions); }).length };
 }
 function carteEnvoi() {
   const e = etatEnvoi(state.week);
   if (!e.total) return '';
   const tout = e.envoyes === e.total;
-  return `<section class="card cmc-envoi"><div class="grow"><b>${e.total} repas à venir</b><div class="muted small">${tout ? 'Tous dans la liste de courses' : e.envoyes ? `${e.envoyes} déjà dans la liste de courses` : 'Pas encore dans la liste de courses'}</div></div>
+  const commandes = e.achetes ? ` · ${e.achetes} déjà commandé${e.achetes > 1 ? 's' : ''}` : '';
+  if (e.achetes === e.total) return `<section class="card cmc-envoi"><div class="grow"><b>${e.total} repas à venir</b><div class="muted small">Courses déjà commandées</div></div></section>`;
+  return `<section class="card cmc-envoi"><div class="grow"><b>${e.total} repas à venir</b><div class="muted small">${tout ? (e.achetes ? 'Tous prévus dans les courses' : 'Tous dans la liste de courses') : e.envoyes > e.achetes ? `${e.envoyes - e.achetes} déjà dans la liste de courses` : 'Pas encore dans la liste de courses'}${commandes}</div></div>
     <button class="btn small ${tout ? '' : 'primary'}" data-act="cmc-envoyer">${ICON.cart} ${tout ? 'Remettre à jour' : 'Ajouter la semaine aux courses'}</button></section>`;
 }
 
+// Modification d'article remise à zéro ; seule la correction de rayon est gardée.
+const MODIF_VIDE = { nom: null, quantite: null, unite: null, precision: null, masque: false, forcer: false, coche: false, coche_le: null, coche_par: null };
 // Vider : articles Monsieur Cuisine du moment masqués, ajouts à la main supprimés, modifications des articles et
 // « j'en ai déjà » de la semaine effacés. Restent : les corrections de rayon et les produits de base toujours à la maison.
-async function viderListe({ auto = false } = {}) {
+async function viderListe() {
   if (vidageEnCours) return;
   vidageEnCours = true;
   try {
-    if (auto) await relireEnvois().catch(() => {});
-    // Un autre téléphone vient de vider la liste : rien à refaire.
-    if (auto && !vidageDu(new Date(), vidage.vide_le)) return;
-    await enregistrerVidage({ vide_le: new Date().toISOString(), mc_ids: idsAffiches(), envois: auto ? envoisGardes(vidage.envois, dernierDimanche18()) : [] });
+    await enregistrerVidage({ vide_le: new Date().toISOString(), mc_ids: idsAffiches(), envois: [] });
     for (const x of ajouts) await Sync.supprimer(T.extras, x.id);
     const ids = new Set(ajouts.map((x) => x.id));
     ajouts = [];
@@ -841,14 +851,112 @@ async function viderListe({ auto = false } = {}) {
     // coches). Seule la correction de rayon est gardée : c'est une préférence durable.
     if (modifsDispo) for (const [cle, m] of Object.entries(modifs)) {
       if (m.coche || m.forcer || m.masque || m.nom || m.quantite || m.unite || m.precision) {
-        await ecrireModif(cle, { nom: null, quantite: null, unite: null, precision: null, masque: false, forcer: false, coche: false, coche_le: null, coche_par: null });
+        await ecrireModif(cle, { ...MODIF_VIDE });
       }
     }
     // « J'en ai déjà » vaut pour une semaine ; les produits de base toujours à la maison (sel, poivre, huile…) restent.
     for (const pl of state.placards.filter((x) => x.type === 'stock')) await Data.deletePlacard(pl.id);
+    oublierDrive();
     sauverCache();
-    if (auto) toast('Nouvelle semaine : la liste de courses a été vidée');
   } finally { vidageEnCours = false; }
+}
+// Retirer seulement certaines lignes (ids : Set de repères) : commande au drive validée, ou articles cochés en magasin.
+async function retirerLignes(ids) {
+  if (vidageEnCours) return;
+  vidageEnCours = true;
+  try {
+    exigerReseau();
+    await relireEnvois();
+    const avant = lignesCourses();
+    const parties = avant.filter((l) => ids.has(l.id));
+    const restent = new Set(avant.filter((l) => !ids.has(l.id)).map((l) => analyserLigne(l).cle));
+    await enregistrerVidage({ vide_le: new Date().toISOString(), mc_ids: [...new Set([...(vidage.mc_ids || []), ...coursesMc.map((c) => c.mc_id).filter((id) => ids.has(`mc:${id}`))])],
+      envois: retirerAchetes(vidage.envois, ids, isoDate(new Date())) });
+    const partis = new Set(parties.map((l) => l.ajoutId).filter(Boolean));
+    for (const id of partis) await Sync.supprimer(T.extras, id);
+    ajouts = ajouts.filter((x) => !partis.has(x.id));
+    state.extras = state.extras.filter((x) => !partis.has(x.id));
+    // Quantité changée à la main et coche : elles valaient pour ce qui vient d'être acheté, sauf la préférence de rayon.
+    if (modifsDispo) for (const cle of new Set(parties.map((l) => analyserLigne(l).cle))) {
+      const m = modifs[cle];
+      if (m && (m.coche || m.quantite || m.unite || (!restent.has(cle) && (m.forcer || m.masque || m.nom || m.precision)))) await ecrireModif(cle, { ...MODIF_VIDE });
+    }
+    sauverCache();
+  } finally { vidageEnCours = false; }
+}
+
+// ---------------------------------------------------------------------------
+// Après le drive : retirer de la liste ce qui a été commandé, seulement quand l'utilisateur le confirme
+// ---------------------------------------------------------------------------
+// Envoi en attente de confirmation, gardé sur l'appareil qui a rempli le panier :
+// { le, magasins: [nom], lignes: [repères envoyés], autres: [repères des lignes sans achat : placard, masqués, cochés, matériel] }.
+const cleDrive = () => `cmc:drive:${foyer()}`;
+const oublierDrive = () => store.set(cleDrive(), null);
+// Ajoute un panier à l'envoi en attente (fonction pure). cles : articles envoyés ; aAcheter : tous les articles encore à acheter.
+function noterDrive(attente, { magasin, cles, aAcheter, lignes, quand }) {
+  const envoyes = new Set(cles), restants = new Set(aAcheter);
+  const cle = (l) => analyserLigne(l).cle;
+  const union = (a, b) => [...new Set([...(a || []), ...b])];
+  return { le: quand, magasins: union(attente?.magasins, [magasin]), lignes: union(attente?.lignes, lignes.filter((l) => envoyes.has(cle(l))).map((l) => l.id)),
+    autres: union(attente?.autres, lignes.filter((l) => !restants.has(cle(l))).map((l) => l.id)) };
+}
+// Ce qu'il y a à retirer maintenant (fonction pure). garder : articles à laisser (manquants au drive).
+// Une ligne d'un article redevenu à acheter depuis (« Le racheter ») reste, comme tout ce qui a été ajouté après l'envoi.
+function lignesCommandees(attente, lignes, aAcheter, garder = new Set()) {
+  const envoyees = new Set(attente?.lignes || []), autres = new Set(attente?.autres || []), restants = new Set(aAcheter);
+  return new Set(lignes.filter((l) => { const c = analyserLigne(l).cle; return !garder.has(c) && (envoyees.has(l.id) || (autres.has(l.id) && !restants.has(c))); }).map((l) => l.id));
+}
+const articlesAAcheter = (l = listeActuelle()) => l.rayons.flatMap((r) => r.articles).filter((a) => !a.coche);
+function envoyeAuDrive(magasin, articles) {
+  store.set(cleDrive(), noterDrive(store.get(cleDrive(), null), { magasin, cles: articles.map((a) => a.cle), aAcheter: articlesAAcheter().map((a) => a.cle), lignes: lignesCourses(), quand: new Date().toISOString() }));
+  // De retour dans Tribu, la question « Commande validée ? » est visible en haut de la liste.
+  setTimeout(() => { closeSheet(); if (state.tab === 'courses') { render(); window.scrollTo(0, 0); } }, 400);
+}
+// Articles commandés encore dans la liste ; null si aucun envoi en attente.
+function driveEnAttente(liste) {
+  const attente = store.get(cleDrive(), null);
+  if (!attente) return null;
+  const ids = new Set(attente.lignes);
+  const cles = new Set(lignesCourses().filter((l) => ids.has(l.id)).map((l) => analyserLigne(l).cle));
+  const articles = [...liste.rayons, ...liste.finis].flatMap((r) => r.articles).filter((a) => cles.has(a.cle));
+  if (!articles.length) return null;
+  return { attente, articles, reste: articlesAAcheter(liste).filter((a) => !cles.has(a.cle)).length };
+}
+const nArticles = (n) => `${n} article${n > 1 ? 's' : ''}`;
+function carteDrive(liste) {
+  const d = driveEnAttente(liste);
+  if (!d) return '';
+  const jour = new Date(d.attente.le).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return `<section class="card cmc-drive" data-cmc-drive><b>Commande validée ?</b>
+    <p class="muted small">${nArticles(d.articles.length)} envoyé${d.articles.length > 1 ? 's' : ''} vers ${esc(d.attente.magasins.join(' et '))} le ${esc(jour)}.${d.reste ? ` ${nArticles(d.reste)} pas encore commandé${d.reste > 1 ? 's' : ''}.` : ''}</p>
+    <div class="cmc-actions"><button class="btn small primary" data-act="cmc-drive-valider">${ICON.check} Oui, retirer de la liste</button>
+      <button class="btn small" data-act="cmc-drive-oublier">Je n'ai pas commandé</button></div></section>`;
+}
+function validerDrive() {
+  const d = driveEnAttente(listeActuelle());
+  if (!d) { render(); return; }
+  const el = openSheet(`${sheetHead('Retirer ce qui est commandé')}
+    <p class="muted small" style="margin-top:0">Décoche ce qui manquait au drive : ces articles resteront dans la liste. Ce que tu as ajouté depuis l'envoi reste aussi.</p>
+    <form><div class="pu-liste">${d.articles.map((a) => `<label class="pu-ligne cmc-drive-ligne"><input type="checkbox" value="${esc(a.cle)}" checked><span class="grow">${esc(a.nom)}${a.quantite ? ` <span class="muted small">${esc(a.quantite)}</span>` : ''}</span></label>`).join('')}</div>
+    <button class="btn primary block" style="margin-top:12px"></button></form>`);
+  const form = $('form', el), ok = $('.btn.primary', form);
+  const retenus = () => [...form.querySelectorAll('input:checked')].length;
+  const dire = () => { ok.textContent = retenus() ? `Retirer ${nArticles(retenus())}` : 'Rien à retirer'; ok.disabled = !retenus(); };
+  dire();
+  form.addEventListener('change', dire);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    ok.disabled = true;
+    const garder = new Set([...form.querySelectorAll('input:not(:checked)')].map((i) => i.value));
+    const n = retenus();
+    try {
+      await retirerLignes(lignesCommandees(d.attente, lignesCourses(), articlesAAcheter().map((a) => a.cle).filter((c) => !d.articles.some((a) => a.cle === c)), garder));
+      oublierDrive();
+      closeSheet();
+      toast(`${nArticles(n)} retiré${n > 1 ? 's' : ''} de la liste`);
+    } catch (err) { fail(err); dire(); }
+    render();
+  });
 }
 
 const listeActuelle = () => construireListe(lignesCourses(), { modifs, placard: (k) => inPlacard(k), maintenant: new Date() });
@@ -991,7 +1099,7 @@ function ouvrirRecette(id) {
       ${ing.source === 'courses' ? '<p class="muted small">Ingrédients repris de la liste de courses Monsieur Cuisine.</p>' : ''}
       ${robot || etapes.length ? `<h3>Étapes</h3>${Number(r?.portions) && portions !== Number(r.portions) ? `<p class="muted small">Les étapes et le robot gardent les quantités d'origine, pour ${fmtNum(r.portions)} ${esc(r.unite_portion || 'portions')}.</p>` : ''}${robot || `<ol class="cmc-etapes">${etapes.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>`}` : ''}
       ${url ? `<a class="btn block" href="${esc(url)}" target="_blank" rel="noopener">${ICON.ext} Voir la recette d'origine</a>` : ''}
-      ${p ? `<div class="cmc-bas">${ing.lignes.length ? `<button class="btn primary block" data-x="courses">${ICON.cart} ${envoye ? 'Dans les courses · remettre à jour' : 'Ajouter aux courses'}</button>` : ''}
+      ${p ? `<div class="cmc-bas">${ing.lignes.length ? `<button class="btn primary block" data-x="courses">${ICON.cart} ${envoye?.achete ? 'Déjà commandé · ajouter à nouveau' : envoye ? 'Dans les courses · remettre à jour' : 'Ajouter aux courses'}</button>` : ''}
         ${modifiable() ? `<button class="btn block" data-x="retirer">${ICON.trash} Retirer du planning</button>` : ''}</div>` : ''}`;
   };
   dessiner();
@@ -1050,8 +1158,6 @@ function ligneArticle(a) {
 const blocRayon = (r) => `<section class="cmc-rayon"><h3 class="cmc-rayon-titre"><span class="grow">${esc(r.nom)}</span><span class="cmc-compte">${r.restants ? `${r.restants} à prendre` : 'fait'}</span></h3>
   ${r.articles.map(ligneArticle).join('')}</section>`;
 function renduCourses() {
-  // Appli restée ouverte au passage du dimanche 18 h : vidage puis nouvel affichage.
-  if (vidage.vide_le && !vidageEnCours && vidageDu(new Date(), vidage.vide_le)) viderListe({ auto: true }).then(() => { if (state.tab === 'courses') render(); }).catch((e) => console.warn('vidage des courses', e));
   const l = listeActuelle();
   const pct = l.total ? Math.round((l.coches / l.total) * 100) : 0;
   const form = `<form class="card cmc-ajout" data-form="cmc-ajout">
@@ -1068,14 +1174,14 @@ function renduCourses() {
       <button class="btn small" data-act="cmc-partager">${ICON.share} Partager</button>
       ${l.coches ? `<button class="btn small primary" data-act="cmc-terminer">${ICON.check} Terminer</button>` : ''}
       ${l.total || l.placard.length ? `<button class="btn small" data-act="cmc-vider">${ICON.trash} Vider la liste</button>` : ''}</div>
-    <p class="muted small cmc-note">La liste se vide toute seule chaque dimanche à 18 h ; les repas déjà prévus pour la suite restent.</p></section>`;
+    <p class="muted small cmc-note">La liste ne se vide jamais toute seule : après ton drive, Tribu te propose de retirer ce que tu as commandé.</p></section>`;
   const finis = l.finis.length ? `<details class="cmc-plie" ${l.rayons.length ? '' : 'open'}><summary>Rayons terminés (${l.finis.length})</summary>${l.finis.map(blocRayon).join('')}</details>` : '';
   const placard = l.placard.length ? `<details class="cmc-plie"><summary>Déjà au placard (${l.placard.length})</summary>
     ${l.placard.map((a) => `<div class="cmc-mini"><span class="grow">${esc(a.nom)}${a.quantite ? ` <span class="muted small">${esc(a.quantite)}</span>` : ''}<span class="muted small"> · ${a.placard.type === 'basique' ? 'basique' : 'en stock'}</span></span>
       <button class="btn small" data-act="cmc-forcer" data-cle="${esc(a.cle)}">Le racheter</button></div>`).join('')}</details>` : '';
   const masques = l.masques.length ? `<details class="cmc-plie"><summary>Articles masqués (${l.masques.length})</summary>
     ${l.masques.map((a) => `<div class="cmc-mini"><span class="grow">${esc(a.nom)}</span><button class="btn small" data-act="cmc-reafficher" data-cle="${esc(a.cle)}">Réafficher</button></div>`).join('')}</details>` : '';
-  const env = vidage.envois || [];
+  const env = (vidage.envois || []).filter((e) => (e.lignes || []).length);
   const recettesListe = env.length ? `<details class="cmc-plie" data-cmc-recettes><summary>Recettes dans la liste (${env.length})</summary>
     ${[...env].sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).map((e) => `<div class="cmc-mini cmc-mini-recette"><span class="grow">${esc(e.titre)}<span class="muted small">${e.date ? ` · ${esc(fmtDay(isoToDate(e.date)))}` : ''}</span></span>
       ${e.portions ? `<span class="cmc-pas"><button class="icon-btn" data-act="cmc-env-portions" data-ref="${esc(e.ref)}" data-pas="-1" aria-label="Une portion de moins pour ${esc(e.titre)}" ${e.portions <= 1 ? 'disabled' : ''}>−</button><b aria-label="${fmtNum(e.portions)} portions">${fmtNum(e.portions)}</b><button class="icon-btn" data-act="cmc-env-portions" data-ref="${esc(e.ref)}" data-pas="1" aria-label="Une portion de plus pour ${esc(e.titre)}">+</button></span>` : ''}
@@ -1092,7 +1198,7 @@ function renduCourses() {
   const materiel = l.materiel.length ? `<p class="muted small cmc-note">Matériel retiré de la liste : ${esc(l.materiel.join(', '))}.</p>` : '';
   const corps = l.total ? l.rayons.map(blocRayon).join('') + finis
     : `<div class="empty">${ICON.cart}<p>Aucun article à acheter.</p><p class="small">Ajoute une recette depuis « Recettes » ou « Repas », ou un article ci-dessus.</p></div>`;
-  return `${carteLiaison()}${form}${entete}${recettesListe}${corps}${placard}${retiresHtml}${masques}${materiel}
+  return `${carteLiaison()}${carteDrive(l)}${form}${entete}${recettesListe}${corps}${placard}${retiresHtml}${masques}${materiel}
     ${modifsDispo ? '' : '<p class="muted small cmc-note">Cochage partagé et modifications : migration 2026-11-16_cuisine-mc.sql à appliquer.</p>'}`;
 }
 const UNITES_CHOIX = ['', 'g', 'kg', 'ml', 'cl', 'l', 'pièce', 'c. à s.', 'c. à c.', 'pincée', 'gousse', 'botte', 'sachet', 'boîte', 'pot', 'tranche', 'barquette', 'paquet', 'filet'];
@@ -1200,7 +1306,9 @@ const actions = {
   'cmc-modifier': (b) => modifierArticle(b.dataset.cle),
   'cmc-forcer': async (b) => { try { await ecrireModif(b.dataset.cle, { forcer: true }); render(); } catch (e) { if (modifsDispo) fail(e); } },
   'cmc-reafficher': async (b) => { try { await ecrireModif(b.dataset.cle, { masque: false }); render(); } catch (e) { if (modifsDispo) fail(e); } },
-  'cmc-paniers': () => paniersSheet(listeActuelle().rayons.flatMap((r) => r.articles).filter((a) => !a.coche).map((a) => ({ cle: a.cle, nom: a.nom, besoin: a.quantite || null, rayon: a.rayon }))),
+  'cmc-paniers': () => paniersSheet(articlesAAcheter().map((a) => ({ cle: a.cle, nom: a.nom, besoin: a.quantite || null, rayon: a.rayon })), { envoye: envoyeAuDrive }),
+  'cmc-drive-valider': validerDrive,
+  'cmc-drive-oublier': () => { oublierDrive(); toast('La liste reste telle quelle'); render(); },
   'cmc-copier': async () => { try { await navigator.clipboard.writeText(texteListe(listeActuelle())); toast('Liste copiée'); } catch { toast('Copie impossible sur ce navigateur'); } },
   'cmc-partager': async () => {
     const text = texteListe(listeActuelle());
@@ -1226,16 +1334,12 @@ const actions = {
   'cmc-terminer': async () => {
     const l = listeActuelle();
     const faits = [...l.rayons, ...l.finis].flatMap((r) => r.articles).filter((a) => a.coche);
-    if (!faits.length || !(await confirmSheet(`Ranger les ${faits.length} article${faits.length > 1 ? 's' : ''} cochés et repartir d'une liste propre ?`, 'Terminer', false))) return;
+    if (!faits.length || !(await confirmSheet(`Retirer de la liste ${faits.length > 1 ? `les ${faits.length} articles cochés` : 'l\'article coché'} ? Les autres restent.`, 'Terminer', false))) return;
     try {
-      for (const a of faits) {
-        await ecrireModif(a.cle, { coche: false, coche_le: null, coche_par: null });
-        for (const id of a.ajoutIds) await Sync.supprimer(T.extras, id);
-        ajouts = ajouts.filter((x) => !a.ajoutIds.includes(x.id));
-        state.extras = state.extras.filter((x) => !a.ajoutIds.includes(x.id));
-      }
-      sauverCache();
-      toast('Courses terminées : la liste est prête pour la prochaine fois');
+      // Les articles cochés sortent vraiment de la liste, qu'ils viennent d'une recette, de Monsieur Cuisine ou d'un ajout.
+      const cles = new Set(faits.map((a) => a.cle));
+      await retirerLignes(new Set(lignesCourses().filter((x) => cles.has(analyserLigne(x).cle)).map((x) => x.id)));
+      toast('Courses terminées : les articles cochés sont retirés');
     } catch (e) { fail(e); }
     render();
   },
@@ -1301,7 +1405,7 @@ Modules.register({
   },
   expose: {
     RAYONS, rayonDe, rayonMc, lireNombre, decouperQuantite, uniteBase, formatQuantite, formatQuantites, uniteLisible, nettoyerNom, cleArticle, estMateriel,
-    vidageDu, dernierDimanche18, masquesRestants, repasAEnvoyer, envoisGardes,
+    masquesRestants, repasAEnvoyer, retirerAchetes, idLigneEnvoi, noterDrive, lignesCommandees,
     portionsDefaut, facteur, lignesPourPortions, recetteCatalogue, fusionner, fusionnerEnvois, changerPortionsEnvoi,
     // Utilisés par le module Recettes : portions, planning et courses d'une recette du catalogue.
     MOMENTS, htmlPortions, quantitePour, planifier, ajouterRecetteAuxCourses, planningDisponible: () => prevusDispo,

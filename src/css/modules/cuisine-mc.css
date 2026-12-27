@@ -107,6 +107,11 @@
 .cmc-plie .cmc-art { box-shadow: none; border: 1px solid var(--border); }
 .cmc-plie[open] { padding-bottom: 12px; }
 .cmc-mini { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+/* Après le drive : retirer ce qui est commandé */
+.cmc-drive { padding: 12px 14px; margin-bottom: 12px; border-left: 5px solid var(--primary); }
+.cmc-drive p { margin: 4px 0 10px; }
+.cmc-drive-ligne { cursor: pointer; }
+.cmc-drive-ligne input { width: 22px; height: 22px; flex: none; accent-color: var(--primary); }
 .cmc-note { margin: 14px 4px 0; }
 
 /* Feuille de modification */

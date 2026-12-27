@@ -138,7 +138,7 @@ function remplirPanierEauVive(choixPoids) {
 const favoriPanierEV = () => `javascript:${encodeURIComponent(`(${remplirPanierEauVive.toString()})(${choixPoidsEauVive.toString()})`)}`;
 
 // Panier L'Eau Vive. articles : [{ cle, nom, besoin }].
-function panierEVSheet(articles, { retour } = {}) {
+function panierEVSheet(articles, { retour, envoye } = {}) {
   const el = openSheet(`${sheetHead('Remplir mon panier L’Eau Vive')}
     <p class="muted small" style="margin-top:0">${articles.length} article${articles.length > 1 ? 's' : ''}. Sur le site, chacun est cherché par son nom dans votre magasin et ajouté au bon poids (500 g, 1 kg…).</p>
     ${articles.length ? `<div class="pu-liste">${articles.map((a) => { const b = PanierU.mesure(a.besoin, { nu: true }); return `<div class="pu-ligne"><span class="grow"><b>${esc(a.nom)}</b></span><span class="muted small">${esc(b ? fmtMesure(b) : 'quantité libre')}</span></div>`; }).join('')}</div>
@@ -159,7 +159,7 @@ function panierEVSheet(articles, { retour } = {}) {
     const b = e.target.closest('[data-x]');
     if (!b) return;
     if (b.dataset.x === 'favori') { e.preventDefault(); toast('Glissez ce bouton dans la barre des favoris'); return; }
-    if (b.dataset.x === 'ouvrir') copier(PanierEV.code(articles), 'Liste copiée');
+    if (b.dataset.x === 'ouvrir') { copier(PanierEV.code(articles), 'Liste copiée'); envoye?.('L’Eau Vive', articles); }
     if (b.dataset.x === 'copier-favori') copier(favoriPanierEV(), 'Favori copié : collez-le comme adresse du signet');
     if (b.dataset.x === 'retour') { closeSheet(); setTimeout(retour, 320); }
   });
@@ -167,8 +167,9 @@ function panierEVSheet(articles, { retour } = {}) {
 
 // « Mes paniers » : répartir la liste entre Courses U et L'Eau Vive, puis remplir l'un ou l'autre.
 // articles : [{ cle, nom, besoin, rayon }] à acheter (non cochés, hors placard), dans l'ordre des rayons.
-function paniersSheet(articles) {
-  const rouvrir = () => paniersSheet(articles);
+// envoye(magasin, articles) : appelé à l'ouverture de l'un ou l'autre drive.
+function paniersSheet(articles, { envoye } = {}) {
+  const rouvrir = () => paniersSheet(articles, { envoye });
   const dessiner = () => {
     const { u, ev } = PanierEV.repartir(articles);
     const rayons = [];
@@ -200,7 +201,7 @@ function paniersSheet(articles) {
       return;
     }
     const { u, ev } = PanierEV.repartir(articles);
-    if (x === 'remplir-u') { closeSheet(); setTimeout(() => panierUSheet(u), 320); }
-    if (x === 'remplir-ev') { closeSheet(); setTimeout(() => panierEVSheet(ev, { retour: rouvrir }), 320); }
+    if (x === 'remplir-u') { closeSheet(); setTimeout(() => panierUSheet(u, { envoye }), 320); }
+    if (x === 'remplir-ev') { closeSheet(); setTimeout(() => panierEVSheet(ev, { retour: rouvrir, envoye }), 320); }
   });
 }
