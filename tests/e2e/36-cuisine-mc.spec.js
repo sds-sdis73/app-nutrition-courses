@@ -183,7 +183,7 @@ module.exports = {
       await page.click('.pn-total.ev');
       await page.waitForSelector('[data-x="retour"]');
       const lien = await page.$eval('[data-x="ouvrir"]', (e) => decodeURIComponent(e.getAttribute('href')));
-      assert.match(lien, /^https:\/\/www\.eau-vive\.com\/magasin-bio#tribu-ev=/);
+      assert.match(lien, /^https:\/\/www\.eau-vive\.com\/#tribu-ev=/);
       assert.match(lien, /Crème fraîche~300~ml/);
       assert.doesNotMatch(lien, /Pois chiches|Sel~/);
       const favori = await page.$eval('[data-x="favori"]', (e) => decodeURIComponent(e.getAttribute('href')));
