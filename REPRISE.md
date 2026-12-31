@@ -8,9 +8,9 @@ Ce document permet de reprendre le travail ailleurs (projet claude.ai, autre sé
 
 ## 1. L'appli en bref
 
-**Tribu** est l'appli web de la famille d'Antoine. Elle s'installe sur l'écran d'accueil de l'iPhone (PWA) et marche aussi sur ordinateur. Anciens noms : « Nutri Semaine », puis « Miam & moi », puis « Tribu & Toutous ».
+**Tribu** est l'appli web d'une famille. Elle s'installe sur l'écran d'accueil de l'iPhone (PWA) et marche aussi sur ordinateur. Anciens noms : « Nutri Semaine », puis « Miam & moi », puis « Tribu & Toutous ».
 
-- **Foyer** : Antoine (35 ans, iPhone), Manon (35 ans, iPhone), Zoé (née le 11/04/2025), et deux chiens.
+- **Foyer** : deux adultes (iPhone), un enfant et deux chiens.
 - **Principes voulus** : gratuit, sans IA dans l'appli, tout faisable à la main. Clair uniquement, animations mesurées. Une seule appli pour remplacer Monsieur Cuisine, l'agenda de l'iPhone et les notes éparpillées.
 - **Ouverte à d'autres foyers** : n'importe qui peut créer son compte et son foyer. La suppression du compte et le choix du magasin à la première connexion sont prévus.
 - **Adresse** : https://sds-sdis73.github.io/app-nutrition-courses/
@@ -140,9 +140,9 @@ Les migrations sont écrites pour être **rejouables sans risque** (`if not exis
 ### Monsieur Cuisine (Lidl)
 
 - Liaison en lecture seule du planning, de la liste de courses et des recettes.
-- Antoine se connecte lui-même sur ordinateur, avec l'extension `outils/capture-lidl`.
+- Le propriétaire se connecte lui-même sur ordinateur, avec l'extension `outils/capture-lidl`.
 - La fonction renouvelle ensuite le jeton toute seule et synchronise chaque heure.
-- Les favoris Monsieur Cuisine sont inaccessibles. Antoine n'a pas de recettes perso.
+- Les favoris Monsieur Cuisine sont inaccessibles. Le propriétaire n'a pas de recettes perso.
 
 **Correctif du 2026-12-06** : chaque entrée de la liste Lidl a un identifiant propre.
 - Forme `r:<recette>:<ingrédient>` ou `c:<id>`, avec un suffixe `#n` en cas de doublon.
@@ -169,7 +169,7 @@ Les migrations sont écrites pour être **rejouables sans risque** (`if not exis
   - en-tête `Authorization: Bearer <auth_token>` et en-tête `ev-shop-id: <id magasin>` ;
   - les deux valeurs sont lues dans les cookies du site (`auth_token`, `refresh_token`, `current_shop_id`, `cart_token_value`) ;
   - magasin de Saint-Alban-Leysse : numéro 58.
-- **Fonctionnement** : le favori « Remplir L'Eau Vive » tourne sur eau-vive.com, avec la session d'Antoine.
+- **Fonctionnement** : le favori « Remplir L'Eau Vive » tourne sur eau-vive.com, avec la session de l'utilisateur.
   - Il cherche chaque article par son nom.
   - Il garde le produit dont le nom commence par le premier mot cherché.
   - Il choisit le poids vendu avec le moins de surplus, puis le moins de sachets : pour 1,5 kg, ce sera 3 × 500 g (fonction `choixPoidsEauVive`).
@@ -179,7 +179,7 @@ Les migrations sont écrites pour être **rejouables sans risque** (`if not exis
 
 ### Électricité (Enedis via conso.boris.sh)
 
-- Antoine a obtenu un jeton sur conso.boris.sh. La fonction `energie` le garde chiffré.
+- Le propriétaire a obtenu un jeton sur conso.boris.sh. La fonction `energie` le garde chiffré.
 - Elle récupère la consommation par jour (jusqu'à un an) et par demi-heure (7 jours, 60 jours gardés), au plus une fois par heure.
 - Le prix du kWh est réglé par le foyer.
 
@@ -191,10 +191,10 @@ Les migrations sont écrites pour être **rejouables sans risque** (`if not exis
 
 ---
 
-## 5. La liste de courses : fonctionnement voulu par Antoine
+## 5. La liste de courses : fonctionnement voulu
 
 **Le cycle de la semaine**
-- Antoine commande au drive **le dimanche vers 20 h**, sur ordinateur, pour toute la semaine.
+- Le propriétaire commande au drive **le dimanche vers 20 h**, sur ordinateur, pour toute la semaine.
 - **Le dimanche à 18 h**, la liste se vide toute seule, une seule fois (`dernierDimanche18`, `vidageDu`). Le bouton « Vider la liste » fait la même chose à la demande.
 
 **Ce que le vidage efface**
@@ -230,10 +230,10 @@ Les migrations sont écrites pour être **rejouables sans risque** (`if not exis
    - augmenter `CACHE` dans `sw.js` (`tt-shell-vN`) ;
    - puis `npm run build`.
    Sans la version, les téléphones ne se rechargent pas.
-3. **Antoine pousse lui-même** avec GitHub Desktop (« Push origin »). Claude ne pousse jamais, ne publie jamais sans demande. Commits locaux possibles, signés `Co-Authored-By`.
-4. **SQL de production** : Claude écrit la migration dans `supabase/migrations/`, Antoine la colle dans le tableau de bord Supabase (éditeur SQL). Le connecteur Supabase de Claude n'a plus les droits depuis fin novembre 2026.
-5. **Fonctions serveur** : Antoine les déploie en collant `index.ts` (et ses fichiers voisins, comme `regles.js`) dans Supabase › Edge Functions. La vérification JWT reste activée, sauf pour `agenda-ics`.
-6. **Jamais d'identifiants** : Claude ne demande ni ne reçoit aucun mot de passe ou jeton (Lidl, Apple, Courses U, L'Eau Vive, Enedis). Antoine se connecte lui-même. On ne recopie jamais le contenu d'une capture (cookies, jetons).
+3. **Le propriétaire pousse lui-même** avec GitHub Desktop (« Push origin »). Claude ne pousse jamais, ne publie jamais sans demande. Commits locaux possibles, signés `Co-Authored-By`.
+4. **SQL de production** : Claude écrit la migration dans `supabase/migrations/`, le propriétaire la colle dans le tableau de bord Supabase (éditeur SQL). Le connecteur Supabase de Claude n'a plus les droits depuis fin novembre 2026.
+5. **Fonctions serveur** : le propriétaire les déploie en collant `index.ts` (et ses fichiers voisins, comme `regles.js`) dans Supabase › Edge Functions. La vérification JWT reste activée, sauf pour `agenda-ics`.
+6. **Jamais d'identifiants** : Claude ne demande ni ne reçoit aucun mot de passe ou jeton (Lidl, Apple, Courses U, L'Eau Vive, Enedis). Le propriétaire se connecte lui-même. On ne recopie jamais le contenu d'une capture (cookies, jetons).
 7. **Tests** :
    - `node tests/run.js --unit` : 304 tests unitaires ;
    - `node tests/run.js --e2e --grep "<groupe>"` : scénarios dans Chrome, compte de test dédié, date figée, tables simulées par `tests/e2e/pg-mock.js` ;
@@ -265,11 +265,11 @@ Les migrations sont écrites pour être **rejouables sans risque** (`if not exis
    - le poids est-il juste ?
    - le panier du site s'affiche-t-il bien après l'ajout ?
    Corriger selon le compte rendu affiché par le favori.
-2. **Effacer les fichiers de la capture L'Eau Vive** : `~/.reverse-api/runs/scripts/ef67183635de/` et la copie dans le dossier de travail temporaire. Ils contiennent en clair un jeton de connexion au compte. Conseil : se déconnecter puis se reconnecter sur eau-vive.com pour annuler ce jeton. Question posée à Antoine, sans réponse pour l'instant.
+2. **Effacer les fichiers de la capture L'Eau Vive** : `~/.reverse-api/runs/scripts/ef67183635de/` et la copie dans le dossier de travail temporaire. Ils contiennent en clair un jeton de connexion au compte. Conseil : se déconnecter puis se reconnecter sur eau-vive.com pour annuler ce jeton. Question posée au propriétaire, sans réponse pour l'instant.
 3. Vérifier qu'aucun article de test (carotte) n'est resté dans le panier L'Eau Vive.
 4. Après le correctif Lidl : les articles encore présents dans la liste Lidl sont réapparus une fois. Les nettoyer dans Monsieur Cuisine si besoin.
 5. Sur iPhone, restent à essayer : CalDAV iCloud, Face ID, coches de courses en direct entre deux iPhone.
-6. Idée possible : garder la répartition U / L'Eau Vive dans Supabase plutôt que sur l'appareil, si Manon commande aussi.
+6. Idée possible : garder la répartition U / L'Eau Vive dans Supabase plutôt que sur l'appareil, si l'autre adulte commande aussi.
 7. Rétablir les droits du connecteur Supabase de Claude, ce qui permettrait de vérifier les données et de déployer directement.
 
 ---
